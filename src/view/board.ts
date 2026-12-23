@@ -332,7 +332,7 @@ export class BoardView {
     return { max, ahead: ahead.filter((a) => a.slack < max) };
   }
   pointerMove(px: number, py: number, id: number) {
-    const d = this.drag; if (!d || d.id !== id) return;
+    const d = this.drag; if (!d || d.id !== id) return; if (!this.enabled) { this.cancelDrag(); return; }
     const p = this.stage.pick(px, py, TH); if (!p) return;
     d.px = p.x; d.pz = p.z;
     const dx = p.x - d.sx, dz = p.z - d.sz; d.moved = Math.max(d.moved, Math.hypot(dx, dz));
@@ -348,7 +348,15 @@ export class BoardView {
     }
     this.applyDrag();
   }
-  private releaseHeld() { for (const t of this.tiles) if (t.held) { t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: this.cx(t.cell), sz: this.cz(t.cell), ice: false, flip: false, v: 0, snd: 0 }); } }
+  private releaseHeld() { for (const t of this.tiles) if (t.held) { t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: false, v: 0, snd: 0 }); } }
+  /** Taken by the finger before its slide was over: whatever that slide still had to do happens now. */
+  private settle(t: Tile) {
+    const q = t.q.splice(0); if (q.filter((w) => w.flip).length % 2) { t.faceUp = !t.faceUp; this.swapFaces(t); } const real = q.filter((w) => w.snd); if (!real.length) return;
+    for (const w of real) { if (w.flip) this.ev.onLand('flip', 0.4, t.v, t.cell); if (w.ox || w.oz) this.ev.onLand('gate', 0.6, t.v, t.cell); }
+    this.ev.onLand('hit', 0.3, t.v, t.cell); if (this.lv.pieces[t.id].home && this.board.isHome(t.cell, t.v)) { t.glow = Math.max(t.glow, 0.75); this.ev.onLand('home', 0.4, t.v, t.cell); }
+  }
+  /** Lets go of whatever the finger holds, without a move. */
+  cancelDrag() { if (!this.drag) return; this.drag = null; this.releaseHeld(); this.stage.invalidate(true); }
   private applyDrag() {
     const d = this.drag!; const horiz = d.axis === 0;
     let o = horiz ? d.px - d.sx : d.pz - d.sz;
@@ -358,7 +366,7 @@ export class BoardView {
     const off = a <= max ? a : max + 0.05 * (1 - Math.exp(-(a - max) * 1.6)) * (max ? 0.5 : 1); // a wall is a wall, with a hair of give
     if (now > d.lt) { const v = (o - d.lp) / ((now - d.lt) / 1000); d.vel = d.vel * 0.55 + v * 0.45; d.lp = o; d.lt = now; }
     const touched = new Set<Tile>();
-    const put = (t: Tile, s: number) => { touched.add(t); if (!t.held) { t.held = true; t.vx = t.vz = 0; t.q.length = 0; t.x = this.cx(t.cell); t.z = this.cz(t.cell); } t.hx = horiz ? sg * s : 0; t.hz = horiz ? 0 : sg * s; t.dir = dir; this.twinFor(t, dir, s); };
+    const put = (t: Tile, s: number) => { touched.add(t); if (!t.held) { t.held = true; t.vx = t.vz = 0; this.settle(t); t.x = this.cx(t.cell); t.z = this.cz(t.cell); } t.hx = horiz ? sg * s : 0; t.hz = horiz ? 0 : sg * s; t.dir = dir; this.twinFor(t, dir, s); };
     const speed = Math.abs(off - Math.abs(d.off));
     put(d.tile, off);
     for (const x of ahead) if (off > x.slack) put(x.t, off - x.slack);
@@ -390,7 +398,7 @@ export class BoardView {
     if (keep && this.enabled && !this.lv.pieces[tile.id].ice) { d.sx = d.px; d.sz = d.pz; d.off = 0; d.axis = -1; d.lp = 0; d.vel = 0; d.moved = 1; } else this.drag = null;
   }
   pointerUp(id: number, cancel = false) {
-    const d = this.drag; if (!d || d.id !== id) return;
+    const d = this.drag; if (!d || d.id !== id) return; if (!this.enabled) { this.cancelDrag(); return; }
     const t = d.tile, c = this.state.c;
     if (!cancel && d.moved < 0.10 && performance.now() - d.t < 600) { this.drag = null; this.releaseHeld(); this.tap(t.cell, d.px - this.cx(t.cell), d.pz - this.cz(t.cell)); return; }
     if (!this.board.movable(c[t.cell])) { this.drag = null; this.releaseHeld(); if (d.moved > 0.2) { this.ev.onBlocked(t.cell); this.shake(t.cell); } return; }

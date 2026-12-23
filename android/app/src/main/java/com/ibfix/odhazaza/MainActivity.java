@@ -1,5 +1,6 @@
 package com.ibfix.odhazaza;
 
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -57,6 +58,24 @@ public class MainActivity extends BridgeActivity {
             }
         });
         immersive();
+        InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
+        if (im != null) im.registerInputDeviceListener(pads, ui);
+    }
+
+    /** A pad that dies with its stick pushed never says "centre": the game is told to let go. */
+    private final InputManager.InputDeviceListener pads = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int id) { }
+        @Override public void onInputDeviceChanged(int id) { }
+        @Override public void onInputDeviceRemoved(int id) { if (lastAxes.remove(id) != null) letGo(); }
+    };
+
+    private void letGo() { lastAxes.clear(); send("{\"gone\":true}"); }
+
+    @Override
+    public void onDestroy() {
+        InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
+        if (im != null) im.unregisterInputDeviceListener(pads);
+        super.onDestroy();
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -94,7 +113,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) { immersive(); sendInsetsSoon(); }
+        if (hasFocus) { immersive(); sendInsetsSoon(); } else if (!lastAxes.isEmpty()) letGo();
     }
 
     @Override

@@ -38,10 +38,10 @@ export class App {
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('pointerdown', () => audio.unlock(), true); addEventListener('keydown', () => audio.unlock(), true);
     initInput((a) => this.act(a)); onBackButton(() => this.act('back'));
-    let rt = 0; let was = wide(); addEventListener('resize', () => { clearTimeout(rt); rt = window.setTimeout(() => { if (wide() !== was) { was = wide(); this.redraw?.(); } this.insets(); }, 60); this.insets(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); saveNow(); if (this.run && this.play && !this.play.done && this.layers.length === 1) this.pause(); } }); addEventListener('pagehide', () => { this.persist(); saveNow(); });
+    let rt = 0; let was = wide(); addEventListener('resize', () => { this.play?.view.cancelDrag(); clearTimeout(rt); rt = window.setTimeout(() => { if (wide() !== was) { was = wide(); this.redraw?.(); } this.insets(); }, 60); this.insets(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.newDay(); if (document.hidden) { this.persist(); saveNow(); if (this.run && this.play && !this.play.done && this.layers.length === 1) this.pause(); } }); addEventListener('pagehide', () => { this.persist(); saveNow(); });
     this.stage.add((dt) => { this.tick(dt); return false; }); let last = performance.now(); setInterval(() => { const n = performance.now(); this.clock((n - last) / 1000); last = n; }, 50);
-    setInterval(() => { if (this.play && (this.run || this.play.started) && !this.play.done && !this.play.paused) { this.persist(); save(); } }, 1500);
+    setInterval(() => { this.newDay(); if (this.play && (this.run || this.play.started) && !this.play.done && !this.play.paused) { this.persist(); save(); } }, 1500);
     watchTabs(() => (this.play && !this.play.done ? this.mode : undefined), () => { this.applySettings(); if (this.menu && this.layers.length === 1) this.redraw?.(); });
     checkForUpdate((o) => { this.offer = o; if (!this.play) this.showOffer(); });
   }
@@ -61,8 +61,11 @@ export class App {
   private leaveHud() { if (this.hudFocus) { this.hudFocus = false; (document.activeElement as HTMLElement)?.blur?.(); } }
   /** A solved board is celebrating: one press of anything ends that, and does nothing else. */
   private party: { armed: boolean; skip: () => void } | null = null;
-  act(a: Act) {
-    audio.unlock(); if (a === 'full') { this.fullscreen(); return; } if (this.party) { if (this.party.armed) this.party.skip(); return; } const top = this.layers[this.layers.length - 1]; if (!top) return; if (top.act?.(a)) return;
+  act(a0: Act) {
+    const a: Act = a0 === 'hold' && !(this.play && this.layers.length === 1 && !this.sheet && !this.play.view.selecting) ? 'ok' : a0; // a long press means something else only on a live board
+    audio.unlock(); if (a === 'full') { this.fullscreen(); return; } if (this.party) { if (this.party.armed) this.party.skip(); return; } const top = this.layers[this.layers.length - 1]; if (!top) return; 
+    if (a === 'gap' && !(this.play && this.layers.length === 1 && !this.sheet && !this.hudFocus)) { const all = [...(this.sheet || (this.hudFocus ? this.hud!.root : top.el)).querySelectorAll<HTMLElement>('.f:not([disabled])')].filter((x) => x.offsetParent); if (all.length) { focusEl(all[(all.indexOf(document.activeElement as HTMLElement) + 1) % all.length]); audio.ui('move'); } return; }
+    if (top.act?.(a)) return;
     const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right'; const play = this.play;
     if (play && this.layers.length === 1) {
       const v = play.view; if (this.sheet) { if (dir) { moveFocus(this.sheet, a); return; } if (a === 'ok') { this.click(); return; } if (a === 'back' || a === 'pause') { this.sheet.querySelector<HTMLElement>('[data-back]')?.click(); } return; }
@@ -82,18 +85,20 @@ export class App {
 
   // ---------- framing ----------
   private pad = { l: 14, r: 14, t: 14, b: 14 };
-  private insets() {
+  private insets(snap = true) {
     const cut = window.__ibInsets || { l: 0, r: 0, t: 0, b: 0 }; const r = document.documentElement.style; if (window.__ibInsets) { r.setProperty('--sl', cut.l + 'px'); r.setProperty('--sr', cut.r + 'px'); r.setProperty('--st', cut.t + 'px'); r.setProperty('--sb', cut.b + 'px'); }
     const p = { ...this.pad }; const W = innerWidth, H = innerHeight;
     for (const e of document.querySelectorAll<HTMLElement>('[data-inset]')) { const q = e.getBoundingClientRect(); if (!q.width) continue; const s = e.dataset.inset; if (wide()) { if (s === 'a') p.r = Math.max(p.r, W - q.left + 18); else if (s === 'b') p.l = Math.max(p.l, q.right + 18); else if (s === 't') p.t = Math.max(p.t, q.bottom + 14); } else { if (s === 'a' || s === 't') p.t = Math.max(p.t, q.bottom + 14); else if (s === 'b') p.b = Math.max(p.b, H - q.top + 16); } }
-    p.l = Math.max(p.l, cut.l + 10); p.r = Math.max(p.r, cut.r + 10); p.t = Math.max(p.t, cut.t + 10); p.b = Math.max(p.b, cut.b + 10); this.stage.setInsets(p, true);
+    p.l = Math.max(p.l, cut.l + 10); p.r = Math.max(p.r, cut.r + 10); p.t = Math.max(p.t, cut.t + 10); p.b = Math.max(p.b, cut.b + 10);
+    const s = this.sheet; if (s?.dataset.win) { this.hud?.root.querySelectorAll<HTMLElement>('.hud.b,.hud.a .key').forEach((x) => (x.style.visibility = 'hidden')); if (!wide()) p.b = Math.max(p.b, s.getBoundingClientRect().height - 20); } if (s && wide()) p.l = Math.max(p.l, s.querySelector('.rowb')!.getBoundingClientRect().right + 16);
+    this.stage.setInsets(p, snap);
   }
 
   // ---------- menus ----------
   home() {
     this.clear(); P.active = undefined; save(); this.redraw = () => this.home(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const e = this.push('', () => this.exit());
     const b = el('div', 'brand', '<h1>עוד הזזה</h1>'); b.dataset.inset = 'a'; e.append(b); const w = wide(); const best = P.best.round; const run = P.resume.run as { run: RunSave } | undefined;
-    const day = today(), dd = P.daily[day]; const wNow = Math.max(0, Array.from({ length: 8 }, (_, i) => i).filter((i) => worldReady(i) && worldOpen(P, i)).pop() || 0);
+    const day = this.homeDay = today(), dd = P.daily[day]; const wNow = Math.max(0, Array.from({ length: 8 }, (_, i) => i).filter((i) => worldReady(i) && worldOpen(P, i)).pop() || 0);
     const it: TrayItem[] = [
       { id: 'run', title: 'עוד אחד', sub: run ? `ממשיכים מסיבוב ${run.run.round + 1}` : best ? `השיא: סיבוב ${best}` : 'לוחות מהירים', icon: 'play', x: w ? 2 : 1, y: 0, w: 2, h: 2, first: true },
       { id: 'journey', title: 'מסע', sub: allStars(P) ? `${WORLDS[wNow].name}, ${allStars(P)} כוכבים` : "160 שלבים", icon: 'path', x: w ? 0 : 1, y: w ? 0 : 2, w: 2, h: 1 },
@@ -106,6 +111,9 @@ export class App {
     this.insets(); this.focusFirst(); if (!this.nextRun) this.prepRun();
   }
   private exit() { if (platform() === 'web') return; const e = this.push('', () => { this.pop(); this.focusFirst(); }); const v = el('div', 'veil'), p = el('div', 'panel'); p.append(el('h2', '', 'לצאת מהמשחק?'), btn('btn main', 'להישאר', null, () => { this.pop(); this.focusFirst(); }, true), btn('btn', 'יציאה', 'exit', () => { saveNow(); exitApp(); })); v.append(p); e.append(v); this.focusFirst(); }
+  /** Midnight passed while the home screen was open: today's daily is another board. */
+  private homeDay = '';
+  private newDay() { if (this.homeDay !== today() && this.menu && this.layers.length === 1 && document.querySelector('.brand')) this.home(); }
   private showOffer() { if (this.menu && this.redraw && this.layers.length === 1 && document.querySelector('.brand')) this.home(); }
   private updating = false;
   private applyOffer() { const o = this.offer; if (!o) return; saveNow(); toast(o.busy, 8000); if (this.updating) return; this.updating = true; o.apply((k) => toast(`${o.busy}: ${k}%`, 8000)).finally(() => (this.updating = false)).catch(() => toast('העדכון לא הצליח. אפשר להוריד מדף ההורדות', 5000, () => openUrl(PAGES + 'download/'))); }
@@ -146,15 +154,14 @@ export class App {
     const p = this.play!; this.leaveHud(); const party: NonNullable<App['party']> = this.party = { armed: false, skip: () => p.view.skipCelebration() }; setTimeout(() => { if (this.play !== p) return; party.armed = true; audio.solve(this.run ? this.run.streak : 0); buzz('big'); let went = false; const go = () => { if (went || this.play !== p) return; went = true; off(); then(); }; const off = () => { removeEventListener('pointerdown', party.skip, true); if (this.party === party) this.party = null; }; addEventListener('pointerdown', party.skip, true); p.view.celebrate().then(go); }, 150);
   }
   private sheetWin(stars: number | null, info: string, next: string, onNext: () => void, onAgain: (() => void) | null, onBack: () => void, extra = '') {
-    this.checkAch(); const s = this.sheet = el('div', 'sheet'); const hide = (v: string) => this.hud?.root.querySelectorAll<HTMLElement>('.hud.b,.hud.a .key').forEach((x) => (x.style.visibility = v)); const close = (f: () => void) => () => { audio.ui('ok'); s.remove(); this.sheet = null; hide(''); f(); this.insets(); };
+    this.checkAch(); const s = this.sheet = el('div', 'sheet'); s.dataset.win = '1'; const close = (f: () => void) => () => { audio.ui('ok'); s.remove(); this.sheet = null; this.hud?.root.querySelectorAll<HTMLElement>('.hud.b,.hud.a .key').forEach((x) => (x.style.visibility = '')); f(); this.insets(); };
     if (stars !== null) { s.append(el('div', 'big3', [0, 1, 2].map((i) => icon('star', i < stars ? 'on' : '')).join(''))); for (let i = 0; i < stars; i++) setTimeout(() => audio.star(i), i * 120 + 60); }
-    if (extra) s.prepend(el('div', 'done', extra)); s.append(el('div', 'res', info)); const r = el('div', 'rowb'); r.append(btn('btn main', next, null, close(onNext), true)); if (onAgain) { const a = btn('btn', 'שוב', 'restart', close(onAgain)); r.append(a); } s.append(r); const b = btn('btn flat', 'לתפריט', null, close(onBack)); b.dataset.back = '1'; s.append(b); this.layers[0].el.append(s); hide('hidden'); (s.querySelector('.main') as HTMLElement).focus({ preventScroll: true });
-    if (!wide()) { this.pad.b = 14; const h = s.getBoundingClientRect().height; this.stage.setInsets({ ...this.stage.insets, b: Math.max(this.stage.insets.b, h - 20) }); } else this.sheetInset(r);
+    if (extra) s.prepend(el('div', 'done', extra)); s.append(el('div', 'res', info)); const r = el('div', 'rowb'); r.append(btn('btn main', next, null, close(onNext), true)); if (onAgain) { const a = btn('btn', 'שוב', 'restart', close(onAgain)); r.append(a); } s.append(r); const b = btn('btn flat', 'לתפריט', null, close(onBack)); b.dataset.back = '1'; s.append(b); this.layers[0].el.append(s); (s.querySelector('.main') as HTMLElement).focus({ preventScroll: true });
+    this.pad.b = 14; this.insets(false);
   }
-  private sheetInset(r: HTMLElement) { if (wide()) this.stage.setInsets({ ...this.stage.insets, l: Math.max(this.stage.insets.l, r.getBoundingClientRect().right + 16) }); }
   private burnt() {
     const p = this.play!; if (this.run) { setTimeout(() => { if (this.play !== p || !this.run) return; this.run.time = Math.max(0.1, this.run.time - 4); this.popAt('4-', null); p.restart(); }, 700); return; }
-    const show = () => { if (this.play !== p || !p.sess.state.dead || this.sheet) return; if (this.layers.length > 1) { setTimeout(show, 200); return; } const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); this.sheetInset(r); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }; setTimeout(show, 650);
+    const show = () => { if (this.play !== p || !p.sess.state.dead || this.sheet) return; if (this.layers.length > 1) { setTimeout(show, 200); return; } const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); this.insets(false); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }; setTimeout(show, 650);
   }
 
   // ---------- in-game controls ----------
@@ -187,12 +194,12 @@ export class App {
   private asking = false;
   async hint() {
     const p = this.play; if (!p || p.done || p.paused || this.sheet || p.busy) return; if (this.run) { if (this.run.toolsLeft.guide) this.tool('guide'); else toast('ב"עוד אחד" הרמז מגיע עם השדרוג מצפן'); return; }
-    if (this.asking) return; this.asking = true; const wait = setTimeout(() => this.hud?.root.querySelector('[data-hint]')?.classList.add('wait'), 180); const m = await p.solve(); this.asking = false; clearTimeout(wait); this.hud?.root.querySelector('[data-hint]')?.classList.remove('wait');
+    if (this.asking) return; this.asking = true; const wait = setTimeout(() => this.hud?.root.querySelector('[data-hint]')?.classList.add('wait'), 180); const m = await p.solve().catch(() => undefined); this.asking = false; clearTimeout(wait); this.hud?.root.querySelector('[data-hint]')?.classList.remove('wait');
     if (this.play !== p || p.done) return; if (m === null) { toast('מכאן אין פתרון. כדאי לבטל מהלך'); audio.blocked(); return; } if (!m) { toast('לא נמצא רמז בזמן. נסה שוב אחרי מהלך'); return; }
     p.hints++; P.st.hints++; p.view.showHint(m[0]); audio.ui('move'); this.hud?.upd();
   }
   pause() {
-    const p = this.play; if (!p || this.sheet || this.layers.length > 1) return; if (p.done) return; p.paused = true; p.view.pointerUp(-1); this.persist(); saveNow(); audio.ui('open'); const go = () => { this.pop(); p.paused = false; if (lastInput === 'key' || lastInput === 'pad') p.view.showCursor(true); };
+    const p = this.play; if (!p || this.sheet || this.layers.length > 1) return; if (p.done) return; p.paused = true; p.view.cancelDrag(); this.persist(); saveNow(); audio.ui('open'); const go = () => { this.pop(); p.paused = false; if (lastInput === 'key' || lastInput === 'pad') p.view.showCursor(true); };
     const e = this.push('', go); const v = el('div', 'veil'), b = el('div', 'panel menu'); b.append(el('h2', '', 'הפסקה'), btn('btn main', 'ממשיכים', null, go, true));
     b.append(btn('btn', 'מהתחלה', 'restart', () => { go(); if (this.run) { this.run.over = true; this.endRun(); } else p.restart(); }));
     const tog = (k: 'sfx' | 'music', n: string, ic: string) => { const x = btn('btn' + (P.set[k] ? '' : ' flat'), '', ic, () => { P.set[k] = !P.set[k]; this.applySettings(); save(); lab(); }); const lab = () => { x.querySelector('span')!.textContent = `${n}: ${P.set[k] ? 'פועל' : 'כבוי'}`; x.classList.toggle('flat', !P.set[k]); }; lab(); return x; };
@@ -303,7 +310,7 @@ export class App {
   private ghost: { s: Session; view: HTMLCanvasElement; i: number; groups: string[]; at: number[] } | null = null;
   async classic(w: number, h: number, race: boolean, resume = false) {
     const sv = resume ? (P.resume.classic as Extract<Resume, { mode: 'classic' | 'calm' }>) : null; const rec0 = P.classic[`${w}x${h}`]; this.clear(); const tk = this.token; if (sv) { w = sv.s.lv.w; h = sv.s.lv.h; race = !!sv.race; } const rec = P.classic[`${w}x${h}`] || rec0; const g = race ? rec?.ghost?.save : null; const lv = sv ? sv.s.lv : g ? g.lv : await job<Level>({ t: 'classic', w, h, seed: (Math.random() * 2 ** 31) | 0 }); if (this.token !== tk) return; delete P.resume.classic; this.mode = 'classic'; this.cur = { race }; this.after = () => this.classicMenu(); const t = themeById(P.set.theme); this.accent(t); this.song(t);
-    const p = this.play = new Play(this.stage, lv, t, { changed: () => this.hud?.upd(), burnt: () => {}, solved: () => { const k = `${w}x${h}`, o = P.classic[k]; const ms = p.sess.ms; const better = !p.hints && (!o || ms < o.ms), fewer = !p.hints && (!o || p.moves < o.moves); if (race && rec && ms < rec.ms) P.st.races++; if (!p.hints) P.classic[k] = { ms: better ? ms : o!.ms, msMoves: better ? p.moves : o!.msMoves, moves: Math.min(p.moves, o?.moves ?? 1e9), ghost: better ? { save: p.sess.save() } : o?.ghost }; delete P.resume.classic; saveNow(); this.celebrate(() => this.sheetWin(null, `<b class="num">${fmtTime(ms)}</b>, <b class="num">${p.moves}</b> מהלכים<br>${p.hints ? 'עם רמז, לכן לא נרשם שיא' : better && o ? 'שיא זמן חדש' : fewer && o ? 'שיא מהלכים חדש' : o ? `השיא: ${fmtTime(o.ms)}` : 'השיא הראשון שלך כאן'}`, race ? 'מרוץ נוסף' : 'עוד לוח', () => void this.classic(w, h, race), race ? null : () => p.restart(), () => this.classicMenu())); } }, { from: sv?.s, sound: this.soundOf(t) }); p.hints = sv?.hints || 0;
+    const p = this.play = new Play(this.stage, lv, t, { changed: () => this.hud?.upd(), burnt: () => {}, solved: () => { const k = `${w}x${h}`, o = P.classic[k]; const ms = p.sess.ms; const better = !p.hints && (!o || ms < o.ms), fewer = !p.hints && (!o || p.moves < o.moves); if (race && rec && !p.hints && ms < rec.ms) P.st.races++; if (!p.hints) P.classic[k] = { ms: better ? ms : o!.ms, msMoves: better ? p.moves : o!.msMoves, moves: Math.min(p.moves, o?.moves ?? 1e9), ghost: better ? { save: p.sess.save() } : o?.ghost }; delete P.resume.classic; saveNow(); this.celebrate(() => this.sheetWin(null, `<b class="num">${fmtTime(ms)}</b>, <b class="num">${p.moves}</b> מהלכים<br>${p.hints ? 'עם רמז, לכן לא נרשם שיא' : better && o ? 'שיא זמן חדש' : fewer && o ? 'שיא מהלכים חדש' : o ? `השיא: ${fmtTime(o.ms)}` : 'השיא הראשון שלך כאן'}`, race ? 'מרוץ נוסף' : 'עוד לוח', () => void this.classic(w, h, race), race ? null : () => p.restart(), () => this.classicMenu())); } }, { from: sv?.s, sound: this.soundOf(t) }); p.hints = sv?.hints || 0;
     this.ghost = null; if (g) { const c = el('canvas'); this.ghost = { s: new Session(g.lv), view: c, i: 0, groups: g.log.split('/'), at: g.at }; } this.push('', () => this.pause()); this.redraw = () => { this.buildHud(race ? 'מרוץ' : `<span class="num">${w}×${h}</span>`, '', false, null); if (this.ghost) { const b = this.ghost.view; b.className = 'goal'; const k = wide() ? Math.max(30, innerHeight * 0.045) : 17; b.width = w * 40; b.height = h * 40; b.style.width = w * k + 'px'; b.style.height = h * k + 'px'; const box = el('div', 'gh'); box.append(b, el('div', 'rule', 'השיא שלך')); this.hud!.root.querySelector('.hud.a')!.append(box); this.drawGhost(); this.insets(); } }; this.redraw();
   }
   private raceTick() { const g = this.ghost, p = this.play; if (!g || !p) return; let ch = false; while (g.i < g.groups.length && g.at[g.i] <= p.sess.ms && p.started) { g.s.push(Board.unpackMoves(g.groups[g.i])); g.i++; ch = true; } if (ch) this.drawGhost(); }
@@ -315,7 +322,9 @@ export class App {
   openPics() { return PICTURES.filter((_, i) => i < 4 || !!P.levels[`1-${i}`]).map((x) => x.id); }
 
   // ---------- achievements ----------
-  checkAch(quiet = false) { const got = ACHIEVEMENTS.filter((a) => !P.ach[a.id] && a.at(P) >= a.goal); for (const a of got) P.ach[a.id] = Date.now(); const un = [...THEME_UNLOCKS, ...SOUND_UNLOCKS].filter((u) => u.how && !P.seen.includes(u.id) && u.test(P)); for (const u of un) P.seen.push(u.id); if (got.length || un.length) { save(); const t = got.length ? `הישג: ${got.map((a) => a.name).slice(0, 2).join(', ')}` : `נפתח באוסף: ${un[0].name}`; setTimeout(() => toast(t, 2600), quiet ? 0 : 500); } }
+  checkAch(quiet = false) { const got = ACHIEVEMENTS.filter((a) => !P.ach[a.id] && a.at(P) >= a.goal); for (const a of got) P.ach[a.id] = Date.now(); const key = (u: { id: string }) => ('mat' in u ? 'snd:' : 'thm:') + u.id, all = [...THEME_UNLOCKS, ...SOUND_UNLOCKS].filter((u) => u.how);
+    if (P.seen.some((x) => !x.includes(':'))) P.seen = all.filter((u) => P.seen.includes(u.id) && u.test(P)).map(key); // older saves used one name for a material and its sound
+    const un = all.filter((u) => !P.seen.includes(key(u)) && u.test(P)); for (const u of un) P.seen.push(key(u)); if (got.length || un.length) { save(); const t: string[] = []; if (got.length) t.push(`הישג: ${got.map((a) => a.name).slice(0, 2).join(', ')}`); if (un.length) t.push(`נפתח באוסף: ${un.map((u) => u.name).slice(0, 2).join(', ')}`); t.forEach((x, i) => setTimeout(() => toast(x, 2600), (quiet ? 0 : 500) + i * 2900)); } }
 
   // ---------- collection and settings ----------
   private pageBase(title: string, back: () => void) { this.clear(); const t = themeById(P.set.theme); this.accent(t); this.stage.setTheme(t); const e = this.push('', back); e.append(el('div', 'back'), this.head(title, back)); const p = el('div', 'page'), c = el('div', 'col'); p.append(c); e.append(p); return c; }

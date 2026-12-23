@@ -32,7 +32,7 @@ export function exportCode(): string { const { resume, ...rest } = P; void resum
 export function importCode(s: string): boolean {
   try { const t = s.replace(/\s+/g, ''); if (!t.startsWith('ODH1.')) return false; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(5))))); if (!o || typeof o.levels !== 'object') return false; P = migrate(o); P.gen = Date.now(); saveNow(); return true; } catch { return false; }
 }
-export function wipe() { const s = P.set; P = fresh(); P.set = s; P.gen = Date.now(); saveNow(); }
+export function wipe() { const s = P.set; const f = fresh(); P = f; P.set = { ...s, theme: f.set.theme, pic: f.set.pic, song: f.set.song, sound: f.set.sound }; P.gen = Date.now(); saveNow(); }
 const top = (a: Record<string, number>, b: Record<string, number>) => { for (const k in b) if (typeof b[k] === 'number') a[k] = Math.max(a[k] || 0, b[k]); };
 /** Progress written by another tab joins ours; nothing earned in either is lost. `keep` is the mode being played here. */
 export function joinProfile(me: Profile, x: unknown, keep?: string): void {

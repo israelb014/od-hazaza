@@ -28,15 +28,19 @@ export function initInput(handler: H) {
   const MAP: [number, Act][] = [[0, 'ok'], [1, 'back'], [2, 'undo'], [3, 'hint'], [4, 'undo'], [5, 'gap'], [6, 'restart'], [9, 'pause'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
   const nat = { k: new Set<number>(), ax: [0, 0, 0, 0] };
   const AND: Record<number, Act> = { 96: 'ok', 23: 'ok', 97: 'back', 4: 'back', 99: 'undo', 100: 'hint', 102: 'undo', 103: 'gap', 104: 'restart', 108: 'pause', 19: 'up', 20: 'down', 21: 'left', 22: 'right' };
-  window.__ibpad = (m: { k?: number; down?: boolean; ax?: number[] }) => { native = true; if (m.k !== undefined) { if (m.down) nat.k.add(m.k); else nat.k.delete(m.k); } if (m.ax) nat.ax = m.ax; if (!raf) poll(); };
+  window.__ibpad = (m: { k?: number; down?: boolean; ax?: number[]; gone?: boolean }) => { native = true; if (m.gone) { letGo(); return; } if (m.k !== undefined) { if (m.down) nat.k.add(m.k); else nat.k.delete(m.k); } if (m.ax) nat.ax = m.ax; look(); if (!raf) raf = requestAnimationFrame(poll); }; // looked at right away: a quick press can begin and end between two frames
+  /** The pad went away or the game lost focus: nothing is held any more. */
+  const letGo = () => { nat.k.clear(); nat.ax = [0, 0, 0, 0]; down.clear(); clearTimeout(okT); okT = 0; };
+  addEventListener('blur', letGo); document.addEventListener('visibilitychange', letGo);
   let raf = 0;
-  const poll = () => {
+  const look = () => {
     const now = performance.now(); const on = new Set<string>(); let any = native; const st = (x: number, y: number) => { if (Math.abs(x) > 0.55 && Math.abs(x) > Math.abs(y)) on.add(x > 0 ? 'right' : 'left'); else if (Math.abs(y) > 0.55) on.add(y > 0 ? 'down' : 'up'); };
     if (native) { for (const k of nat.k) if (AND[k]) on.add(AND[k]); st(nat.ax[0], nat.ax[1]); st(nat.ax[2], nat.ax[3]); }
     else for (const g of navigator.getGamepads?.() || []) if (g && g.connected) { any = true; for (const [i, a] of MAP) if (g.buttons[i]?.pressed) on.add(a); st(g.axes[0] || 0, g.axes[1] || 0); }
     for (const a of new Set([...on, ...down.keys()])) press(a, on.has(a), now);
-    raf = any ? requestAnimationFrame(poll) : 0;
+    return any;
   };
+  const poll = () => { raf = look() ? requestAnimationFrame(poll) : 0; };
   addEventListener('gamepadconnected', () => { if (!raf) poll(); });
   if ([...(navigator.getGamepads?.() || [])].some(Boolean)) poll();
 }
