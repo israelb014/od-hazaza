@@ -5,7 +5,7 @@ export interface ClassicRec { ms: number; msMoves: number; moves: number; ghost?
 export interface Settings { sfx: boolean; music: boolean; sfxVol: number; musicVol: number; haptics: boolean; reduced: boolean; cb: boolean; quality: 'auto' | 'low' | 'mid' | 'high'; theme: string; pic: string; song: number; sound: string }
 export type Resume = { mode: 'journey'; w: number; l: number; s: SessionSave; hints: number } | { mode: 'run'; run: RunSave; s: SessionSave | null; extra?: unknown } | { mode: 'daily'; day: string; s: SessionSave; hints: number } | { mode: 'classic' | 'calm'; s: SessionSave; race?: boolean; pic?: string | null; hints: number };
 export interface Profile {
-  v: number; levels: Record<string, LevelRec>; best: { score: number; round: number; streak: number }; classic: Record<string, ClassicRec>; daily: Record<string, LevelRec>;
+  v: number; levels: Record<string, LevelRec>; best: { score: number; round: number; streak: number; ups?: string[] }; classic: Record<string, ClassicRec>; daily: Record<string, LevelRec>;
   ach: Record<string, number>; seen: string[]; upsUsed: Record<string, number>; known: Record<string, number>;
   st: { moves: number; solved: number; ms: number; runs: number; undos: number; hints: number; tiles: number; flips: number; glides: number; locks: number; quench: number; gates: number; burnt: number; clean: number; pushes: number; calm: number; races: number; bestStreak: number; three: number };
   set: Settings; active?: Resume['mode']; resume: Partial<Record<Resume['mode'], Resume>>;

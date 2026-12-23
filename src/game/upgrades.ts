@@ -49,3 +49,6 @@ export const UPGRADES: Upgrade[] = [
   { id: 'double', name: 'שניים במחיר אחד', text: 'עכשיו בוחרים עוד שני שדרוגים.', icon: 'two', kind: 'sense' },
 ];
 export const upgradeById = (id: string) => UPGRADES.find((u) => u.id === id)!;
+/** Pairs that feed each other, checked against the rules in run.ts. Shown on the card when one half is already owned. */
+const PAIRS: [string, string][] = [['recharge', 'swap'], ['recharge', 'lift'], ['recharge', 'freeze'], ['recharge', 'guide'], ['toolbell', 'swap'], ['toolbell', 'lift'], ['toolbell', 'freeze'], ['toolbell', 'guide'], ['toolbell', 'recharge'], ['magnet', 'homesec'], ['magnet', 'combo'], ['magnet', 'corner'], ['gap2', 'joker'], ['gap2', 'push'], ['homesec', 'corner'], ['rowsec', 'colsec'], ['clean', 'chain'], ['keeper', 'chain'], ['keeper', 'gamble'], ['sprint', 'head'], ['sprint', 'guide'], ['sprint', 'finish'], ['overflow', 'interest'], ['overflow', 'homesec'], ['tank', 'interest'], ['tempo', 'push'], ['last10', 'slow']];
+export const partnerOf = (id: string, owned: string[]): Upgrade | null => { for (const [a, b] of PAIRS) { const o = a === id ? b : b === id ? a : ''; if (o && owned.includes(o)) return upgradeById(o); } return null; };
