@@ -55,6 +55,8 @@ export class Run {
   /** Expected seconds for a steady player: also the reward unit. */
   get par() { return 6 + (this.lv.opt || 8) * 1.1; }
   get multiplier() { return (1 + Math.min(this.streak, 10) * 0.1) * (this.n('gamble') ? 2 : 1); }
+  /** Most moves that still count as a clean solve. */
+  get cleanMax() { const o = this.lv.opt || 8; return o + 2 + Math.floor(o * 0.15); }
   get tempoOn() { return this.n('tempo') > 0 && this.quick.length >= 5; }
 
   begin(b: { lv: Level; mods: Mod[] }) {
@@ -113,7 +115,7 @@ export class Run {
   useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(5); return true; }
   /** Board solved in `moves`. */
   solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean } {
-    const opt = this.lv.opt || moves; const clean = moves <= opt + 2 + Math.floor(opt * 0.15); const fast = this.boardTime < this.par;
+    const opt = this.lv.opt || moves; const clean = !this.lv.opt || moves <= this.cleanMax; const fast = this.boardTime < this.par;
     // the later the board, the less of its own time it pays back
     const pay = Math.max(0.12, 1.6 - this.round * 0.068); const eff = Math.max(0.55, Math.min(1, (opt + 2) / moves));
     let gain = this.par * pay * eff;

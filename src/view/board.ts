@@ -461,7 +461,9 @@ export class BoardView {
       this.stage.invalidate(true);
     });
   }
-  skipCelebration() { if (this.waveDone) { const f = this.waveDone; this.waveDone = null; this.wave = -1; if (this.ball && this.ball.t >= 0 && this.ball.path.length) { this.ball.mesh.position.copy(this.ball.path[this.ball.path.length - 1]); this.ball.t = -1; } for (const t of this.tiles) t.hop = 0; f(); } }
+  /** How many waves the celebration has: more than one closes a world. */
+  grand = 1;
+  skipCelebration() { if (this.waveDone) { this.grand = 1; const f = this.waveDone; this.waveDone = null; this.wave = -1; if (this.ball && this.ball.t >= 0 && this.ball.path.length) { this.ball.mesh.position.copy(this.ball.path[this.ball.path.length - 1]); this.ball.t = -1; } for (const t of this.tiles) t.hop = 0; f(); } }
   burst(n = 90) {
     const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) { p.setXYZ(i, (Math.random() - 0.5) * this.w, 0.35, (Math.random() - 0.5) * this.h); this.dustV[i * 3] = (Math.random() - 0.5) * 1.6; this.dustV[i * 3 + 1] = 1.2 + Math.random() * 2.8; this.dustV[i * 3 + 2] = (Math.random() - 0.5) * 1.6; }
@@ -490,7 +492,7 @@ export class BoardView {
       const end = this.ball && this.ball.t >= 0 ? 1.75 : 1.05;
       for (const t of this.tiles) { const k = (this.wave - (this.cx(t.cell) + this.cz(t.cell) + (this.w + this.h) / 2) * 0.055) / 0.42; t.hop = k > 0 && k < 1 && !reduced ? Math.sin(k * Math.PI) * 0.16 : 0; if (k > 0 && k < 1) t.glow = Math.max(t.glow, Math.sin(k * Math.PI) * 1.5); }
       move = true;
-      if (this.wave > end) { this.wave = -1; const f = this.waveDone; this.waveDone = null; f?.(); }
+      if (this.wave > end && this.grand > 1 && !reduced) { this.grand--; this.wave = 0; this.burst(); } else if (this.wave > end) { this.wave = -1; const f = this.waveDone; this.waveDone = null; f?.(); }
     }
     if (this.ball && this.ball.t >= 0) {
       live = move = true; this.ball.t = Math.min(1, this.ball.t + dt / 1.35); const e = this.ball.t * this.ball.t * (3 - 2 * this.ball.t); const P = this.ball.path; this.ball.mesh.position.copy(P[Math.min(P.length - 1, Math.floor(e * (P.length - 1)))]); if (this.ball.t >= 1) this.ball.t = -1;
