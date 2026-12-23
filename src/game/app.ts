@@ -46,7 +46,7 @@ export class App {
   }
   applySettings() {
     const s = P.set; audio.sfxOn = s.sfx; audio.musicOn = s.music; audio.sfxVol = s.sfxVol; audio.musicVol = s.musicVol; audio.levels(); this.stage.reduced = s.reduced; document.documentElement.classList.toggle('reduced', s.reduced);
-    const q = params.get('quality') as Quality | null; const weak = (navigator.hardwareConcurrency || 8) <= 4; this.stage.autoQuality = s.quality === 'auto' && !q; const want: Quality = q || (s.quality === 'auto' ? (weak ? 'mid' : 'high') : s.quality); if (want !== this.stage.quality) this.stage.setQuality(want);
+    const q = params.get('quality') as Quality | null; const weak = (navigator.hardwareConcurrency || 8) <= 4; this.stage.autoQuality = s.quality === 'auto' && !q; const want: Quality = q || (s.quality === 'auto' ? (this.stage.soft ? 'low' : weak || this.stage.slowGpu ? 'mid' : 'high') : s.quality); if (want !== this.stage.quality) this.stage.setQuality(want);
   }
   private accent(t: Theme) { const r = document.documentElement.style; r.setProperty('--acc', t.accent); r.setProperty('--bg', t.bg); document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.bg); }
   private song(t: Theme) { audio.setSong(P.set.song >= 0 ? P.set.song : t.music); audio.setMaterial(this.soundOf(t)); }

@@ -21,6 +21,9 @@ export class Stage {
   private last = 0;
   private tickers = new Set<(dt: number, now: number) => boolean>();
   quality: Quality = 'high';
+  /** No graphics card: everything is drawn by the processor, so the picture is kept small. */
+  soft = false; slowGpu = false;
+  get tiny() { return this.soft && this.quality === 'low'; }
   reduced = false;
   frames: number[] = [];
   private slow = 0; private autoScale = 1;
@@ -38,7 +41,9 @@ export class Stage {
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.PCFShadowMap;
     this.r.shadowMap.autoUpdate = false;
+    const gl = this.r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'); this.soft = /swiftshader|llvmpipe|software|basic render/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)));
     this.baker = new Baker(this.r);
+    this.slowGpu = this.soft || this.baker.probe() > 4;
     this.pmrem = new THREE.PMREMGenerator(this.r);
     this.key.castShadow = true;
     this.key.position.set(-5.2, 11, -5.6);
@@ -54,14 +59,14 @@ export class Stage {
   }
   setQuality(q: Quality) {
     this.quality = q;
-    const s = q === 'high' ? 2048 : 1024;
+    const s = q === 'high' ? 2048 : this.tiny ? 512 : 1024;
     if (this.key.shadow.mapSize.x !== s) { this.key.shadow.mapSize.set(s, s); this.key.shadow.map?.dispose(); this.key.shadow.map = null; }
     this.resize();
   }
-  get texSize() { return this.quality === 'low' ? 1024 : 2048; }
+  get texSize() { return this.tiny ? 384 : this.quality === 'low' || (this.slowGpu && this.autoQuality) ? 1024 : 2048; }
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    const cap = this.quality === 'low' ? 1.25 : this.quality === 'mid' ? 1.75 : 2.5;
+    const cap = this.tiny ? 0.8 : this.quality === 'low' ? 1.25 : this.quality === 'mid' ? 1.75 : 2.5;
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * this.autoScale);
     this.r.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';

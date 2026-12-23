@@ -38,7 +38,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'master', name: 'מפתח מאסטר', text: 'פתיחת מנעול נותנת 4 שניות. מנעולים מופיעים יותר.', icon: 'key', kind: 'time', minRound: 3 },
   { id: 'fire', name: 'חסין אש', text: 'לפתילים יש 6 מהלכים נוספים, וכיבוי נותן 4 שניות.', icon: 'flame', kind: 'time', minRound: 3 },
   // senses
-  { id: 'xray', name: 'עין טובה', text: 'אריחים שכבר במקום מאירים את הקצוות שלהם.', icon: 'ring', kind: 'sense' },
+  { id: 'xray', name: 'עין טובה', text: 'אריח שכבר במקום מקבל מסגרת זהב.', icon: 'ring', kind: 'sense' },
   { id: 'first', name: 'דחיפה ראשונה', text: 'המהלך הראשון בכל לוח מסומן, ונותן שנייה אם הולכים איתו.', icon: 'arrow', kind: 'sense' },
   // score and risk
   { id: 'gamble', name: 'הימור', text: 'לוחות ארוכים ב-20 אחוז, ופי שניים ניקוד.', icon: 'dice', kind: 'score' },

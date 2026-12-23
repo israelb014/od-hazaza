@@ -1,0 +1,6 @@
+// Worst case: no graphics card at all (software rendering). Prints start time, frame times while playing, and what the automatic quality chose.
+import { chromium } from 'playwright-core'; import { open, solveBoard } from './lib.mjs';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const t0 = Date.now(); const { p } = await open({ browser, w: 390, h: 844, dpr: 2, wait: 0 }); console.log('start', Date.now() - t0); await p.waitForTimeout(3000);
+for (const l of [5, 8, 12]) { await p.evaluate((l) => { __oh.app.level(0, l); window.__f = []; let q = performance.now(); const f = (n) => { __f.push(n - q); q = n; if (__f.length < 4000) requestAnimationFrame(f); }; requestAnimationFrame(f); }, l); await p.waitForTimeout(1500); await p.evaluate(() => { __f.length = 0; }); await solveBoard(p, { gap: 60 }); console.log(l, await p.evaluate(() => { const a = [...__f].sort((x, y) => x - y); const c = document.querySelector('canvas'); return `p50 ${a[a.length >> 1].toFixed(0)} p95 ${a[Math.floor(a.length * 0.95)].toFixed(0)} n ${a.length} canvas ${c.width}x${c.height}`; })); }
+await p.screenshot({ path: 'shots/soft.png' }); console.log('errors', p.errors.length); await browser.close();

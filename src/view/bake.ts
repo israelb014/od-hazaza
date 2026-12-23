@@ -122,6 +122,12 @@ export class Baker {
     this.cache.set(k, m);
     return m;
   }
+  /** Milliseconds one small surface takes on this device. The first draw only warms the shader up. */
+  probe(): number {
+    const u = this.mat.uniforms, rt = new THREE.WebGLRenderTarget(256, 256, { depthBuffer: false }), px = new Uint8Array(4); u.kind.value = SURF.walnut; u.scale.value = 5; u.texel.value = 1 / 256; u.pass_.value = 0; let ms = 0;
+    for (let i = 0; i < 2; i++) { u.seed.value = 90 + i; const t = performance.now(); this.r.setRenderTarget(rt); this.r.render(this.scene, this.cam); this.r.readRenderTargetPixels(rt, 0, 0, 1, 1, px); ms = performance.now() - t; }
+    this.r.setRenderTarget(null); rt.dispose(); return ms;
+  }
   /** Drops the least recently used maps. */
   trim(keep = 14) { for (const [k, m] of this.cache) { if (this.cache.size <= keep) break; m.dispose(); this.cache.delete(k); } }
 }
