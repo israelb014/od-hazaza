@@ -32,7 +32,7 @@ export class Play {
   get limits() { return starLimits(this.opt); }
   private land(k: string, pow: number, v: number, cell: number) {
     const p = this.sess.lv.pieces[v & ID]; const pan = this.view.cx(cell) / 3;
-    if (k === 'hit') { audio.hit(pow, p.ice ? 'ice' : p.fuse ? 'ember' : p.flip ? 'stone' : p.lock ? 'metal' : undefined, pan); buzz('land'); }
+    if (k === 'hit') { audio.hit(pow, p.ice ? 'ice' : p.fuse ? 'ember' : p.flip ? 'stone' : p.lock ? 'metal' : undefined, pan); buzz('land', pow); }
     else if (k === 'flip') audio.whoosh(); else if (k === 'gate') { audio.whoosh(); P.st.gates++; }
     else if (k === 'home') { const id = v & ID; const now = performance.now(); if (!this.seen.has(id)) { this.seen.add(id); this.streak = now - this.lastHome < 3200 ? this.streak + 1 : 0; this.lastHome = now; this.view.setStreak(this.streak); audio.home(this.streak); buzz('tick'); audio.energy = Math.min(1, this.streak / 6); } }
   }

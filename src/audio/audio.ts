@@ -71,18 +71,17 @@ class Audio {
     return b;
   }
   private buf(sec: number, f: (t: number, i: number) => number) { const n = Math.floor(SR * sec), b = new AudioBuffer({ numberOfChannels: 1, length: n, sampleRate: SR }), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = f(i / SR, i); return b; }
-  private makeHits(m: Mat) {
-    const s = M[m], out: AudioBuffer[] = [];
-    for (let v = 0; v < 5; v++) {
-      const dt = s.r.map(() => 1 + (Math.random() - 0.5) * 0.05), am = s.r.map(() => 0.7 + Math.random() * 0.6), ph = s.r.map(() => Math.random() * 0.6); let lp = 0, lp2 = 0; const a = Math.min(1, (2 * Math.PI * s.nf) / SR);
-      out.push(this.buf(Math.max(...s.d) * 5 + 0.06, (t) => {
+  private makeHits(m: Mat) { const out = [0, 1, 2, 3, 4].map(() => this.strike(m)); this.hits.set(m, out); return out; }
+  /** The strikes of a material that is about to come, one per idle moment. */
+  prep(m: Mat) { const out: AudioBuffer[] = []; const next = () => { if (this.hits.has(m)) return; out.push(this.strike(m)); if (out.length === 5) this.hits.set(m, out); else setTimeout(next, 70); }; setTimeout(next, 700); }
+  private strike(m: Mat): AudioBuffer {
+      const s = M[m], dt = s.r.map(() => 1 + (Math.random() - 0.5) * 0.05), am = s.r.map(() => 0.7 + Math.random() * 0.6), ph = s.r.map(() => Math.random() * 0.6); let lp = 0, lp2 = 0; const a = Math.min(1, (2 * Math.PI * s.nf) / SR);
+      return this.buf(Math.max(...s.d) * 5 + 0.06, (t) => {
         let x = 0; for (let k = 0; k < s.r.length; k++) x += Math.sin(2 * Math.PI * s.f * s.r[k] * dt[k] * t + ph[k]) * s.g[k] * am[k] * Math.exp(-t / s.d[k]);
         const w = Math.random() * 2 - 1; lp += a * (w - lp); lp2 += a * (lp - lp2); x += lp2 * s.noise * 3.2 * Math.exp(-t / 0.006);
         x += Math.sin(2 * Math.PI * (s.tf * t + 1.1 * (1 - Math.exp(-t * 60)))) * s.thump * Math.exp(-t / 0.038);
         return x * 0.36 * s.gain * Math.min(1, t / 0.0006);
-      }));
-    }
-    this.hits.set(m, out); return out;
+      });
   }
   setMaterial(m: Mat) { this.mat = m; if (!this.ctx) { this.warm(); return; } if (!this.hits.has(m)) this.makeHits(m); const [f, q] = M[m].slide; this.slideF.frequency.value = f; this.slideF.Q.value = q; }
   private play(b: AudioBuffer, gain: number, rate = 1, dest: AudioNode = this.sfx, when = 0, pan = 0) {
@@ -93,7 +92,9 @@ class Audio {
   hit(pow: number, m?: Mat, pan = 0) {
     if (!this.ctx || !this.sfxOn) return; const k = m || this.mat; const set = this.hits.get(k) || this.makeHits(k);
     const now = performance.now(); if (now - this.lastHit < 14) pow *= 0.5; this.lastHit = now;
-    this.play(set[Math.floor(Math.random() * set.length)], 0.25 + pow * 0.75, 0.95 + Math.random() * 0.08 + pow * 0.03, this.sfx, 0, pan * 0.5);
+    // a soft touch is darker, not only quieter: the contact lasts longer and the high modes stay asleep
+    const p = Math.min(1, Math.max(0, pow)), lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = Math.min(18000, M[k].f * (0.7 + 13 * p ** 2) + 500); lp.connect(this.sfx);
+    this.play(set[Math.floor(Math.random() * set.length)], 0.24 + p * 0.8, 0.95 + Math.random() * 0.08 + p * 0.03, lp, 0, pan * 0.5);
   }
   slide(v: number) { if (!this.slideG || !this.ctx) return; const s = M[this.mat].slide; this.slideG.gain.setTargetAtTime(v < 0.01 ? 0 : Math.min(1, v) * s[2] * 2.2, this.ctx.currentTime, 0.012); this.slideF.frequency.setTargetAtTime(s[0] * (0.7 + v * 0.7), this.ctx.currentTime, 0.02); }
   private note(kind: string): AudioBuffer {

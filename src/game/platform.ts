@@ -1,5 +1,6 @@
 // Which shell runs the game (browser, Android via Capacitor, desktop via Electron), haptics and update checks.
 import { P } from './save';
+import { lastInput } from '../ui/input';
 export const VERSION: string = __APP_VERSION__;
 export const REPO = 'israelb014/od-hazaza';
 export const PAGES = 'https://israelb014.github.io/od-hazaza/';
@@ -7,10 +8,13 @@ export function platform(): 'web' | 'android' | 'desktop' { return window.deskto
 const plugin = (n: string) => window.Capacitor?.Plugins?.[n];
 export const params = new URLSearchParams(location.search);
 let lastBuzz = 0;
-export function buzz(k: 'tick' | 'land' | 'big' | 'no') {
+/** `pow` 0..1: how hard a tile landed. The controller in hand answers when it is the one playing. */
+export function buzz(k: 'tick' | 'land' | 'big' | 'no', pow = 0.7) {
   if (!P.set.haptics) return; const now = performance.now(); if (k !== 'big' && now - lastBuzz < 28) return; lastBuzz = now; const h = plugin('Haptics');
-  if (platform() === 'android' && h) { if (k === 'big') h.notification({ type: 'SUCCESS' }).catch(() => {}); else h.impact({ style: k === 'land' ? 'MEDIUM' : 'LIGHT' }).catch(() => {}); }
-  else if (navigator.vibrate && matchMedia('(pointer: coarse)').matches) { try { navigator.vibrate(k === 'big' ? [14, 40, 18] : k === 'land' ? 11 : k === 'no' ? [6, 24, 6] : 6); } catch { /* not allowed yet */ } }
+  if (lastInput === 'pad') { const [ms, weak, strong] = k === 'big' ? [170, 0.5, 0.45] : k === 'land' ? [34, 0.12 + pow * 0.3, pow * 0.22] : k === 'no' ? [60, 0.25, 0] : [22, 0.16, 0];
+    for (const g of navigator.getGamepads?.() || []) g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong })?.catch(() => {}); return; }
+  if (platform() === 'android' && h) { if (k === 'big') h.notification({ type: 'SUCCESS' }).catch(() => {}); else h.impact({ style: k === 'land' && pow > 0.45 ? 'MEDIUM' : 'LIGHT' }).catch(() => {}); }
+  else if (navigator.vibrate && matchMedia('(pointer: coarse)').matches) { try { navigator.vibrate(k === 'big' ? [14, 40, 18] : k === 'land' ? Math.round(5 + pow * 8) : k === 'no' ? [6, 24, 6] : 6); } catch { /* not allowed yet */ } }
 }
 export function openUrl(url: string) { if (platform() === 'desktop') window.desktop.openExternal(url); else window.open(url, '_blank', 'noopener'); }
 export function onBackButton(f: () => void) { plugin('App')?.addListener?.('backButton', f); }

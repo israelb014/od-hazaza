@@ -95,7 +95,7 @@ export class Run {
   moved(before: State, ms: Move[], after: State) {
     this.started = true; const now = this.boardTime; const last = this.quick[this.quick.length - 1];
     if (last !== undefined && now - last > 0.8) this.quick.length = 0; const fresh = after.t > this.far; this.far = Math.max(this.far, after.t); if (fresh) this.quick.push(now); // moves replayed after an undo earn nothing
-    if (fresh && ms.length >= 2 && this.n('push')) this.add(0.7 * this.n('push'), 'רכבת');
+    if (fresh && ms.length >= 2 && this.n('push')) this.add(1 * this.n('push'), 'רכבת');
     for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (fresh && p?.ice && this.n('skates')) this.freeze(1.5); }
     const { w, h } = this.lv;
     for (let c = 0; c < this.board.n; c++) {

@@ -66,7 +66,7 @@ describe('nothing is paid twice, nothing is lost', () => {
   it('rewind gives back what the clock really lost, and pushing the same tiles again pays once', () => {
     const x = home(['rewind', 'slow', 'slow', 'slow', 'push']); x.r.time = 50; const s = x.s; const m = x.bd.moves(s)[0], n = x.bd.apply(s, m)!;
     for (let i = 0; i < 5; i++) { x.r.moved(s, [m], n); x.r.mark(1); for (let k = 0; k < 100; k++) x.r.tick(0.15); x.r.rewind(1); } expect(x.r.time).toBeCloseTo(50, 3);
-    x.r.time = 50; const y = home(['push']); y.r.time = 50; for (let i = 0; i < 9; i++) y.r.moved(s, [m, m], n); expect(y.r.time).toBeCloseTo(50.7, 3);
+    x.r.time = 50; const y = home(['push']); y.r.time = 50; for (let i = 0; i < 9; i++) y.r.moved(s, [m, m], n); expect(y.r.time).toBeCloseTo(51, 3);
   });
   it('two open tabs keep the progress of both, and a wipe stays a wipe', () => {
     const a = fresh(), b = fresh(); a.levels['0-0'] = { s: 2, m: 5, ms: 100 }; b.levels['0-0'] = { s: 3, m: 4, ms: 200 }; b.levels['0-1'] = { s: 1, m: 9, ms: 9 }; b.best.score = 70; b.best.ups = ['swap']; joinProfile(a, JSON.parse(JSON.stringify(b)));

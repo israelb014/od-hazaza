@@ -19,7 +19,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'tank', name: 'שעון גדול', text: 'השעון מחזיק 25 שניות יותר, ומתמלא מיד ב-15.', icon: 'tank', kind: 'time', max: 2 },
   { id: 'think', name: 'רגע לחשוב', text: 'השעון מתחיל לרוץ רק במהלך הראשון, עד 6 שניות.', icon: 'eye', kind: 'time', max: 2 },
   { id: 'wind2', name: 'נשמה שנייה', text: 'פעם אחת בריצה: כשהזמן נגמר חוזרות 20 שניות.', icon: 'heart', kind: 'time' },
-  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה 0.7 שנייה.', icon: 'train', kind: 'time', max: 2 },
+  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה שנייה.', icon: 'train', kind: 'time', max: 2 },
   { id: 'tempo', name: 'קצב', text: 'חמישה מהלכים מהירים ברצף, והשעון רץ בחצי מהירות כל עוד ממשיכים.', icon: 'wave', kind: 'time' },
   { id: 'interest', name: 'ריבית', text: 'בסוף לוח מתווספים 12 אחוז מהזמן שנשאר.', icon: 'percent', kind: 'time', max: 2 },
   { id: 'sprint', name: 'ספרינט', text: 'סיום לפני זמן היעד נותן 4 שניות.', icon: 'flag', kind: 'time', max: 2 },
