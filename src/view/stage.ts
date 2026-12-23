@@ -1,0 +1,167 @@
+// Renderer, light, reflections, camera framing and the on-demand frame loop.
+import * as THREE from 'three';
+import { Baker } from './bake';
+import type { Theme } from '../data/themes';
+
+export type Quality = 'low' | 'mid' | 'high';
+export interface Insets { l: number; r: number; t: number; b: number }
+
+export class Stage {
+  readonly r: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly cam = new THREE.PerspectiveCamera(24, 1, 1, 80);
+  readonly baker: Baker;
+  readonly key = new THREE.DirectionalLight(0xffffff, 3);
+  readonly fill = new THREE.DirectionalLight(0xffffff, 0.35);
+  private pmrem: THREE.PMREMGenerator;
+  private envs = new Map<string, THREE.Texture>();
+  private dirty = 3;
+  private last = 0;
+  private tickers = new Set<(dt: number, now: number) => boolean>();
+  quality: Quality = 'high';
+  reduced = false;
+  frames: number[] = [];
+  private slow = 0; private autoScale = 1;
+  autoQuality = true;
+  insets: Insets = { l: 0, r: 0, t: 0, b: 0 };
+  private fitW = 5; private fitD = 4; private fitH = 0.4;
+  kick = { x: 0, y: 0, z: 0 };
+  private dist = 20; private tDist = 20;
+  tilt = 0.27;
+
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.r.toneMapping = THREE.ACESFilmicToneMapping;
+    this.r.toneMappingExposure = 1.0;
+    this.r.shadowMap.enabled = true;
+    this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.r.shadowMap.autoUpdate = false;
+    this.baker = new Baker(this.r);
+    this.pmrem = new THREE.PMREMGenerator(this.r);
+    this.key.castShadow = true;
+    this.key.position.set(-5.2, 11, -5.6);
+    this.key.shadow.radius = 5; this.key.shadow.bias = -0.0006; this.key.shadow.normalBias = 0.02;
+    const sc = this.key.shadow.camera; sc.left = sc.bottom = -5.2; sc.right = sc.top = 5.2; sc.near = 2; sc.far = 28;
+    this.fill.position.set(6, 6, 5);
+    this.scene.add(this.key, this.key.target, this.fill);
+    window.addEventListener('resize', () => this.resize());
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
+    this.setQuality('high');
+    requestAnimationFrame(this.loop);
+  }
+  setQuality(q: Quality) {
+    this.quality = q;
+    const s = q === 'high' ? 2048 : 1024;
+    if (this.key.shadow.mapSize.x !== s) { this.key.shadow.mapSize.set(s, s); this.key.shadow.map?.dispose(); this.key.shadow.map = null; }
+    this.resize();
+  }
+  get texSize() { return this.quality === 'low' ? 1024 : 2048; }
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const cap = this.quality === 'low' ? 1.25 : this.quality === 'mid' ? 1.75 : 2.5;
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * this.autoScale);
+    this.r.setSize(w, h, false);
+    this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
+    this.cam.aspect = w / h;
+    this.frame(true);
+  }
+  /** Fit a tray of this outer size inside the free part of the screen. */
+  fit(w: number, d: number, h = 0.42, snap = false) { this.fitW = w; this.fitD = d; this.fitH = h; this.frame(snap); }
+  setInsets(i: Insets, snap = false) { this.insets = i; this.frame(snap); }
+  private frame(snap = false) {
+    const W = window.innerWidth, H = window.innerHeight, i = this.insets;
+    const aw = Math.max(60, W - i.l - i.r), ah = Math.max(60, H - i.t - i.b);
+    let lo = 4, hi = 70;
+    for (let k = 0; k < 22; k++) {
+      const m = (lo + hi) / 2, b = this.bounds(m);
+      if ((b.x1 - b.x0) * W / 2 <= aw && (b.y1 - b.y0) * H / 2 <= ah) hi = m; else lo = m;
+    }
+    this.tDist = hi;
+    if (snap || this.reduced) this.dist = hi;
+    this.place(); this.invalidate();
+  }
+  private v = new THREE.Vector3();
+  private bounds(dist: number) {
+    this.cam.clearViewOffset();
+    this.cam.position.set(0, Math.cos(this.tilt) * dist, Math.sin(this.tilt) * dist);
+    this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld(); this.cam.updateProjectionMatrix();
+    const o = { x0: 9, x1: -9, y0: 9, y1: -9 };
+    for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, this.fitH]) {
+      this.v.set(x * this.fitW / 2, y, z * this.fitD / 2).project(this.cam);
+      o.x0 = Math.min(o.x0, this.v.x); o.x1 = Math.max(o.x1, this.v.x); o.y0 = Math.min(o.y0, this.v.y); o.y1 = Math.max(o.y1, this.v.y);
+    }
+    return o;
+  }
+  private place() {
+    const W = window.innerWidth, H = window.innerHeight, i = this.insets;
+    const b = this.bounds(this.dist);
+    const cx = ((b.x0 + b.x1) / 2 * 0.5 + 0.5) * W, cy = (0.5 - (b.y0 + b.y1) / 4) * H;
+    const tx = i.l + (W - i.l - i.r) / 2, ty = i.t + (H - i.t - i.b) / 2;
+    this.cam.setViewOffset(W, H, cx - tx + this.kick.x, cy - ty + this.kick.y, W, H);
+    this.cam.updateMatrixWorld();
+  }
+  setTheme(t: Theme) {
+    let e = this.envs.get(t.id);
+    if (!e) { e = this.makeEnv(t); this.envs.set(t.id, e); }
+    this.scene.environment = e; this.scene.environmentIntensity = t.envPow;
+    this.scene.background = new THREE.Color(t.bg);
+    this.key.color.set(t.key); this.key.intensity = t.keyPow; this.fill.color.set(t.sky);
+    this.invalidate(true);
+  }
+  /** A small photo studio: soft boxes in a dark room, tinted per theme. */
+  private makeEnv(t: Theme): THREE.Texture {
+    const s = new THREE.Scene();
+    const room = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(t.sky) }, b: { value: new THREE.Color(t.warm) } },
+      vertexShader: 'varying vec3 p; void main(){ p=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec3 p; uniform vec3 a; uniform vec3 b; void main(){ float u=p.y*.5+.5; vec3 c=mix(vec3(.02),mix(b,a,smoothstep(-.6,.6,-p.x*.6-p.z*.6))*.34,smoothstep(.25,1.,u)); gl_FragColor=vec4(c,1.); }' }));
+    s.add(room);
+    const box = (c: number, pow: number, w: number, h: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(pow), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m);
+    };
+    box(0xffffff, 9, 7, 3.2, -7, 11, -8);
+    box(t.warm, 5, 2, 9, 11, 7, -2);
+    box(t.sky, 4, 9, 1.6, 2, 8, 12);
+    box(t.warm, 2.4, 1.2, 7, -12, 5, 5);
+    box(0xffffff, 3, 14, .5, 0, 14, 3.4);
+    const rt = this.pmrem.fromScene(s, 0.018, 0.1, 60);
+    s.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material)?.dispose?.(); });
+    return rt.texture;
+  }
+  invalidate(shadow = false) { this.dirty = Math.max(this.dirty, 2); if (shadow) this.r.shadowMap.needsUpdate = true; }
+  add(t: (dt: number, now: number) => boolean) { this.tickers.add(t); this.invalidate(); return () => this.tickers.delete(t); }
+  private loop = () => {
+    requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const raw = Math.max(0, now - this.last); this.last = now;
+    const dt = Math.min(raw, 50) / 1000;
+    let live = false;
+    for (const t of this.tickers) if (t(dt, now)) live = true;
+    if (Math.abs(this.tDist - this.dist) > 0.002) { this.dist += (this.tDist - this.dist) * (1 - Math.exp(-dt * 9)); this.place(); live = true; }
+    if (this.kick.x || this.kick.y) { this.kick.x *= Math.exp(-dt * 18); this.kick.y *= Math.exp(-dt * 18); if (Math.abs(this.kick.x) + Math.abs(this.kick.y) < 0.05) this.kick.x = this.kick.y = 0; this.place(); live = true; }
+    if (live) this.dirty = 2;
+    if (this.dirty <= 0) return;
+    this.dirty--;
+    this.r.render(this.scene, this.cam);
+    if (live && raw < 200) {
+      this.frames.push(raw); if (this.frames.length > 240) this.frames.shift();
+      if (this.autoQuality) {
+        this.slow = this.slow * 0.97 + (raw > 21 ? 1 : 0) * 0.03;
+        if (this.slow > 0.55 && this.autoScale > 0.55) { this.autoScale *= 0.86; this.slow = 0; this.resize(); }
+      }
+    }
+  };
+  private ray = new THREE.Raycaster();
+  private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  /** Screen point → board plane at height y. */
+  pick(px: number, py: number, y = 0.3): THREE.Vector3 | null {
+    this.ray.setFromCamera(new THREE.Vector2((px / window.innerWidth) * 2 - 1, 1 - (py / window.innerHeight) * 2), this.cam);
+    this.plane.constant = -y;
+    return this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
+  }
+  toScreen(x: number, y: number, z: number): { x: number; y: number } {
+    this.v.set(x, y, z).project(this.cam);
+    return { x: (this.v.x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - this.v.y * 0.5) * window.innerHeight };
+  }
+}

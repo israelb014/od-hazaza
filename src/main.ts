@@ -1,0 +1,28 @@
+import '@fontsource-variable/frank-ruhl-libre';
+import '@fontsource/ibm-plex-sans-hebrew/400.css';
+import '@fontsource/ibm-plex-sans-hebrew/600.css';
+import './style.css';
+import { Stage } from './view/stage';
+import { BoardView } from './view/board';
+import { loadFonts } from './view/atlas';
+import { THEMES } from './data/themes';
+import { orderedLevel, scramble } from './core/build';
+import { mulberry32 } from './core/rng';
+import { Board, State } from './core/engine';
+const q = new URLSearchParams(location.search);
+(async () => {
+  await loadFonts();
+  const stage = new Stage(document.getElementById('gl') as HTMLCanvasElement);
+  stage.setInsets({ l: 16, r: 16, t: 110, b: 110 }, true);
+  const th = THEMES[+(q.get('t') || 0)];
+  const m = q.get('m') || '';
+  const lv = scramble({ ...orderedLevel(4, 3, m === 'mix' ? [10, 11] : [11], undefined, (p, i) => { if (m === 'mix') { if (i === 1) p.ice = true; if (i === 2) { p.flip = true; p.home![1] = -1; } if (i === 4) p.key = true; if (i === 6) p.lock = true; if (i === 7) p.fuse = 60; } }), gates: m === 'mix' ? [{ a: 7, dir: 0, b: 4 }] : undefined }, +(q.get('n') || 24), mulberry32(3))!;
+  const b = new Board(lv); let s: State = b.initial();
+  const v = new BoardView(stage, th, { onMoves(ms) { const done = []; for (const x of ms) { const n = b.apply(s, x); if (n) { done.push({ ...x, dist: lv.pieces[s.c[x.cell] & 31].ice ? b.reach(s.c, x.cell, x.dir) : x.dist }); s = n; } } v.play(done, s); }, onLand() {}, onSlide() {}, onBlocked() {}, onGrab() {} }, lv);
+  const c = stage.canvas;
+  c.addEventListener('pointerdown', (e) => { if (v.pointerDown(e.clientX, e.clientY, e.pointerId)) c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', (e) => v.pointerMove(e.clientX, e.clientY, e.pointerId));
+  c.addEventListener('pointerup', (e) => v.pointerUp(e.pointerId));
+  addEventListener('keydown', (e) => { const d = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].indexOf(e.key); if (d >= 0) v.arrow(d); });
+  window.__oh = { stage, v, get s() { return s; } };
+})();
