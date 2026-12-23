@@ -43,7 +43,7 @@ vAt=at; vSlab=slab; vSide=side; vTx=normalMatrix*vec3(1.,0.,0.); vTz=normalMatri
 varying vec2 vAt; varying vec2 vSlab; varying float vSide; varying vec3 vTx; varying vec3 vTz; varying vec3 vW; varying float vUp; varying float vLy;
 uniform sampler2D mapA; uniform sampler2D mapB; uniform sampler2D tInlay; uniform sampler2D tPic;
 uniform float uScale,uRough,uBump,uEmber,uDim; uniform vec2 uOff,uInlay,uIn; uniform vec3 uTint,uInlayCol,uGlow,uRim; uniform vec4 uRect,uRect2,uPicRect,uClip; uniform vec2 uTiles[24]; uniform vec2 uMir; uniform float uDark;
-float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
+float gDk=0.; float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
 ` + s.fragmentShader
       .replace('#include <map_fragment>', `
 #ifdef CLIP
@@ -57,7 +57,7 @@ float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
 #endif
  vec3 alb=gA.rgb*gA.rgb*uTint; gSlope*=uBump; gInl=0.; gPaint=0.; gLight=0.; gAO=1.;
 #ifdef TWOTONE
- { float L=dot(alb,vec3(.33)); float dk=smoothstep(.004,-.004,vLy*uDark); vec3 onyx=mix(vec3(.016,.017,.020),vec3(.42,.27,.10),pow(clamp(1.-L*1.32,0.,1.),2.2)*.9); alb=mix(alb,onyx,dk);
+ { float L=dot(alb,vec3(.33)); float dk=smoothstep(.004,-.004,vLy*uDark); gDk=dk; vec3 onyx=mix(vec3(.016,.017,.020),vec3(.42,.27,.10),pow(clamp(1.-L*1.32,0.,1.),2.2)*.9); alb=mix(alb,onyx,dk);
    float seam=1.-smoothstep(.006,.014,abs(vLy)); gInl=max(gInl,seam); }
 #endif
 #ifdef PIC
@@ -73,7 +73,7 @@ float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
      gPaint=t.g; gLight=t.b; } }
 #endif
  alb=mix(alb,alb*.10,gPaint*.85);
- alb=mix(alb,uInlayCol*(.9+.2*gA.g),gInl);
+ alb=mix(alb,uInlayCol*(.9+.2*gA.g)*(1.+1.1*gDk),gInl);
 #ifdef FLOOR
  { float ao=1.; for(int i=0;i<24;i++){ vec2 d=abs(vW.xz-uTiles[i])-.40; float q=length(max(d,0.))+min(max(d.x,d.y),0.)-.08; ao*=1.-.60*exp(-max(q,0.)*7.); }
    vec2 wd=uIn-abs(vW.xz); float wl=min(wd.x,wd.y); ao*=1.-.55*exp(-max(wl,0.)*6.); gAO*=ao; alb*=mix(.35,1.,ao); }

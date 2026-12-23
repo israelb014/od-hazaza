@@ -65,13 +65,13 @@ export function pieceFace(p: Piece, back: boolean): Face {
     const label = back ? p.label2 : p.label;
     g.fillStyle = g.strokeStyle = '#f00';
     if (label) {
-      if (p.key) { num(g, label, s, 0.42, 0.52); keyIcon(g, s * 0.5, s * 0.80, s * 0.075); }
+      if (p.key) { num(g, label, s, 0.40, 0.52); g.fillStyle = '#0f0'; g.beginPath(); g.roundRect(s * 0.28, s * 0.685, s * 0.44, s * 0.23, s * 0.115); g.fill(); g.fillStyle = '#f00'; keyIcon(g, s * 0.495, s * 0.795, s * 0.085); }
       else if (p.lock) num(g, label, s, 0.37, 0.58); // the bar lies under the number
       else if (p.fuse) num(g, label, s, 0.6, 0.62, 0.45); // the countdown sits above it
       else num(g, label, s, (p.flip || p.ice) && !mask && label.length > 1 ? 0.45 : 0.5, mask ? 0.3 : (p.flip || p.ice) && label.length > 1 ? 0.66 : 0.74);
     } else if (back && !mask) { if (p.label) { turnIcon(g, s, 0.045, 0.31); num(g, p.label, s, 0.5, 0.42); } else turnIcon(g, s); }
     else if (p.key) keyIcon(g, s * 0.5, s * 0.5, s * 0.15);
-    if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.65, s * 0.65); turnIcon(g, s * 0.34, 0.075); g.restore(); }
+    if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.58, s * 0.58); turnIcon(g, s * 0.42, 0.085); g.restore(); }
     if (p.ice && !p.lock && !mask && label) snowIcon(g, s * (p.flip ? 0.17 : 0.83), s * 0.83, s * 0.082);
     if (p.bolt) for (const [x, y] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]]) { g.beginPath(); g.arc(x * s, y * s, s * 0.052, 0, 7); g.fill(); }
   } };

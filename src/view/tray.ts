@@ -8,7 +8,7 @@ import { slabGeometry, frameGeometry } from './geo';
 import { planar, TH, FRAME, FRAME_H } from './board';
 import { iconInner } from '../ui/icons';
 
-export interface TrayItem { x: number; y: number; w: number; h: number; id: string; title: string; sub?: string; icon?: string; num?: string; stars?: number; theme?: Theme; off?: boolean; first?: boolean; aria?: string; badge?: boolean; score?: string }
+export interface TrayItem { x: number; y: number; w: number; h: number; id: string; title: string; sub?: string; icon?: string; num?: string; stars?: number; theme?: Theme; off?: boolean; first?: boolean; aria?: string; badge?: boolean; score?: string; now?: boolean }
 interface It { d: TrayItem; mesh: THREE.Mesh; mat: SurfMat; btn: HTMLButtonElement; y: number; g: number; press: number }
 
 /** Draws one of our 24×24 stroke icons into a canvas. */
@@ -59,27 +59,28 @@ export class TrayMenu {
   private face(g: CanvasRenderingContext2D, w: number, h: number, d: TrayItem) {
     g.fillStyle = g.strokeStyle = '#f00'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const text = (t: string, x: number, y: number, px: number, max: number, wt = 900) => { g.font = `${wt} ${px}px ${FACE_FONT}`; const m = g.measureText(t).width; if (m > max) { px = (px * max) / m; g.font = `${wt} ${px}px ${FACE_FONT}`; } g.fillText(t, x, y); if (d.num === undefined) { g.lineJoin = 'round'; g.lineWidth = px * 0.035; g.strokeText(t, x, y); } }; // engraving eats the hair strokes of small letters
+    const small = (t: string, x: number, y: number, px: number, max: number) => { const F = '"IBM Plex Sans Hebrew", "Segoe UI", sans-serif'; g.font = `700 ${px}px ${F}`; const m = g.measureText(t).width; if (m > max) g.font = `700 ${(px * max) / m}px ${F}`; g.fillText(t, x, y); }; // small lines: plain strokes stay open when engraved
     const u = Math.min(w, h);
     if (d.num !== undefined) {
       g.direction = 'ltr'; text(d.num, w / 2, h * (d.stars === undefined ? 0.53 : 0.43), u * 0.52, w * 0.8);
-      if (d.stars !== undefined) for (let i = 0; i < 3; i++) { g.fillStyle = i < d.stars ? '#f00' : '#0f0'; star(g, w / 2 + (i - 1) * u * 0.23, h * 0.81, u * (i < d.stars ? 0.095 : 0.062)); g.fill(); }
+      if (d.stars !== undefined) for (let i = 0; i < 3; i++) { const on = i < d.stars; star(g, w / 2 + (i - 1) * u * 0.23, h * 0.81, u * (on ? 0.095 : 0.08)); if (on) g.fill(); else { g.lineWidth = u * 0.018; g.lineJoin = 'round'; g.stroke(); } }
       return;
     }
     g.direction = 'rtl'; const big = d.w * d.h >= 4;
-    if (big) { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.27, u * 0.26, 1.7); text(d.title, w / 2, h * 0.58, u * 0.25, w * 0.86); if (d.sub) text(d.sub, w / 2, h * 0.79, u * 0.125, w * 0.9, 800); }
-    else if (d.w > d.h) { if (d.icon) strokeIcon(g, d.icon, w * 0.83, h * 0.5, h * 0.4, 1.8); text(d.title, w * 0.40, h * (d.sub ? 0.40 : 0.53), h * 0.36, w * 0.6); if (d.sub) text(d.sub, w * 0.39, h * 0.74, h * 0.23, w * 0.65, 800); }
+    if (big) { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.27, u * 0.26, 1.7); text(d.title, w / 2, h * 0.58, u * 0.25, w * 0.86); if (d.sub) small(d.sub, w / 2, h * 0.79, u * 0.115, w * 0.86); }
+    else if (d.w > d.h) { if (d.icon) strokeIcon(g, d.icon, w * 0.83, h * 0.5, h * 0.4, 1.8); text(d.title, w * 0.40, h * (d.sub ? 0.40 : 0.53), h * 0.36, w * 0.6); if (d.sub) small(d.sub, w * 0.40, h * 0.74, h * 0.2, w * 0.62); }
     else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * (d.sub ? 0.28 : 0.35), u * (d.sub ? 0.32 : 0.38), 1.9); text(d.title, w / 2, h * (d.sub ? 0.60 : 0.75), u * 0.25, w * 0.84);
       if (d.score) { g.direction = 'ltr'; const px = u * 0.185; g.font = `900 ${px}px ${FACE_FONT}`; const m = g.measureText(d.score).width; text(d.score, w / 2 - px * 0.5, h * 0.84, px, w * 0.7); star(g, w / 2 + m / 2 + px * 0.22, h * 0.825, px * 0.42); g.fill(); }
-      else if (d.sub) text(d.sub, w / 2, h * 0.84, u * 0.2, w * 0.8, 800); }
+      else if (d.sub) small(d.sub, w / 2, h * 0.84, u * 0.175, w * 0.82); }
     if (d.badge) { g.beginPath(); g.arc(w * 0.87, h * 0.13, u * 0.05, 0, 7); g.fill(); }
   }
   private tick = (dt: number) => {
     let live = false; this.t += dt;
     const el = document.activeElement; const showFocus = ['key', 'pad'].includes(document.documentElement.dataset.in || '');
     for (const i of this.items) {
-      const foc = !i.d.off && ((showFocus && el === i.btn) || (document.documentElement.dataset.in === 'mouse' && i.btn.matches(':hover'))); const ty = i.press ? -0.07 : foc ? 0.07 : 0; const tg = foc ? 1 : i.press ? 0.7 : 0;
+      const foc = !i.d.off && ((showFocus && el === i.btn) || (document.documentElement.dataset.in === 'mouse' && i.btn.matches(':hover'))); const ty = i.press ? -0.07 : foc ? 0.07 : 0; const tg = foc ? 1 : i.press ? 0.7 : i.d.now ? 0.45 : 0;
       if (Math.abs(ty - i.y) > 0.001) { i.y += (ty - i.y) * (1 - Math.exp(-dt * 22)); live = true; } if (Math.abs(tg - i.g) > 0.01) { i.g += (tg - i.g) * (1 - Math.exp(-dt * 16)); live = true; }
-      i.mesh.position.y = TH / 2 + 0.004 + i.y; const c = new THREE.Color((i.d.theme || this.theme).inlay); (i.mat.u.uGlow.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.55); (i.mat.u.uRim.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.55);
+      i.mesh.position.y = TH / 2 + 0.004 + i.y; const c = new THREE.Color((i.d.theme || this.theme).inlay); (i.mat.u.uGlow.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.55); (i.mat.u.uRim.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.2);
     }
     this.place(); if (live) this.stage.invalidate(true); return live;
   };

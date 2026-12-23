@@ -159,7 +159,7 @@ export class BoardView {
     let inlayColor: THREE.ColorRepresentation = t.inlay, inlayMetal = t.inlayMetal, inlayRough = t.inlayRough;
     if (p.ice) { kind = 'ice'; o = { tint: 0xffffff, rough: 1, metal: 0, clearcoat: 1, bump: 1.4 }; inlayColor = 0x0c3a58; inlayMetal = 0; inlayRough = 0.2; }
     else if (p.fuse) { kind = 'basalt'; o = { tint: 0x9a8a84, rough: 1, metal: 0, clearcoat: 0, bump: 1.4 }; inlayColor = 0xf3c9a0; inlayMetal = 0.2; inlayRough = 0.45; }
-    else if (p.flip) { kind = 'marble'; o = { tint: 0xffffff, rough: 1, metal: 0, clearcoat: 0.8, bump: 0.4 }; inlayColor = 0xc08c3c; inlayMetal = 1; }
+    else if (p.flip) { kind = 'marble'; o = { tint: 0xffffff, rough: 1, metal: 0, clearcoat: 0.8, bump: 0.4 }; inlayColor = 0x8a5718; inlayMetal = 1; }
     else if (p.lock && t.id !== 'locks') { kind = 'bronze'; o = { tint: 0xffffff, rough: 1, metal: 0.85, clearcoat: 0, bump: 1.2 }; inlayColor = 0xfbe9ba; inlayMetal = 0.25; inlayRough = 0.4; }
     else if (p.bolt) { kind = 'steel'; o = { tint: 0x6a6f76, rough: 1.2, metal: 1, clearcoat: 0, bump: 0.6 }; inlayColor = 0xd8dde2; }
     const m = surfaceMaterial({ maps: this.maps(kind), scale: 5, inlay: this.atlas.tex, inlayColor, inlayMetal, inlayRough, pic: pic ? this.picTex() : null, clip: gate, twoTone: !!p.flip, clearRough: 0.1, ...o });
@@ -453,6 +453,8 @@ export class BoardView {
     const a = new THREE.Vector3(this.cx(m.cell), TH + 0.05, this.cz(m.cell)); const b = a.clone().add(new THREE.Vector3(DX[m.dir] * m.dist, 0, DY[m.dir] * m.dist));
     mesh.position.copy(a); this.root.add(mesh); this.hint = { mesh, a, b, t: 0, ghost }; this.stage.invalidate();
   }
+  /** A dialog lies over the board: the pointer waits. */
+  hintVisible(on: boolean) { if (this.hint) { this.hint.mesh.visible = on; this.stage.invalidate(); } }
   clearHint() { if (this.hint) { this.root.remove(this.hint.mesh); this.hint.mesh.geometry.dispose(); (this.hint.mesh.material as THREE.Material).dispose(); this.hint = null; } }
 
   /** A finished picture gets the piece that was left out of the box: it drops into the last gap. */
