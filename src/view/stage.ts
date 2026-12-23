@@ -57,6 +57,9 @@ export class Stage {
     this.setQuality('high');
     requestAnimationFrame(this.loop);
   }
+  /** Back to full sharpness, when the player picks a quality by hand. */
+  fullScale() { this.slow = 0; this.smooth = 0; if (this.autoScale !== 1) { this.autoScale = 1; this.resize(); } }
+  private smooth = 0; private raises = 0;
   setQuality(q: Quality) {
     this.quality = q;
     const s = q === 'high' ? 2048 : this.tiny ? 512 : 1024;
@@ -155,7 +158,9 @@ export class Stage {
       this.frames.push(raw); if (this.frames.length > 240) this.frames.shift();
       if (this.autoQuality) {
         this.slow = this.slow * 0.97 + (raw > 21 ? 1 : 0) * 0.03;
-        if (this.slow > 0.55 && this.autoScale > 0.55) { this.autoScale *= 0.86; this.slow = 0; this.resize(); }
+        if (this.slow > 0.55 && this.autoScale > 0.55) { this.autoScale *= 0.86; this.slow = 0; this.smooth = 0; this.resize(); }
+        // a passing slowdown should not blur the game for good: try one step up after a long smooth stretch, a few times at most
+        this.smooth = this.slow < 0.04 ? this.smooth + 1 : 0; if (this.autoScale < 1 && this.smooth > 900 && this.raises < 3) { this.raises++; this.smooth = 0; this.autoScale = Math.min(1, this.autoScale / 0.86); this.resize(); }
       }
     }
   };

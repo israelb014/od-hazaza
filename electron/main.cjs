@@ -11,7 +11,7 @@ function createWindow() {
     width: 1280, height: 720, minWidth: 800, minHeight: 450,
     title: 'עוד הזזה', backgroundColor: '#1a100a', autoHideMenuBar: true, fullscreen: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));

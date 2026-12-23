@@ -49,7 +49,7 @@ export class BoardView {
   private cursor: THREE.Mesh; private cursorOn = false; activeBlank = -1;
   private hint: { mesh: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; ghost: boolean } | null = null;
   private wave = -1; private waveDone: (() => void) | null = null;
-  private ball: { mesh: THREE.Mesh; path: THREE.Vector3[]; t: number } | null = null;
+  private ball: { mesh: THREE.Mesh; path: THREE.Vector3[]; t: number; home: THREE.Vector3 } | null = null;
   private dust: THREE.Points; private dustV: Float32Array; private dustLife = 0;
   private streak = 0;
   private slideSmooth = 0;
@@ -147,7 +147,7 @@ export class BoardView {
         const cg = entry ? new THREE.SphereGeometry(0.15, 32, 20) : new THREE.TorusGeometry(0.13, 0.03, 12, 32); if (!entry) cg.rotateX(Math.PI / 2);
         const cm = new THREE.MeshPhysicalMaterial({ color: entry ? 0xdfe6ee : this.theme.inlay, metalness: 1, roughness: entry ? 0.08 : 0.25 });
         const b = new THREE.Mesh(cg, cm); b.position.set(x, FRAME_H + (entry ? 0.17 : 0.06), z); b.castShadow = true; this.root.add(b); this.disposables.push(cg, cm);
-        if (entry && !this.ball) this.ball = { mesh: b, path: [], t: -1 };
+        if (entry && !this.ball) this.ball = { mesh: b, path: [], t: -1, home: b.position.clone() };
       }
     });
   }
@@ -274,7 +274,7 @@ export class BoardView {
   setState(s: State, snap = false) {
     const free = new Map<string, Tile[]>();
     const by = new Map(this.tiles.map((t) => [t.id, t]));
-    this.drag = null;
+    this.drag = null; if (this.ball) { this.ball.mesh.position.copy(this.ball.home); this.ball.t = -1; }
     for (let c = 0; c < this.board.n; c++) if (s.c[c] < WALL) {
       const t = by.get(s.c[c] & ID)!; const moved = t.cell !== c;
       t.cell = c; t.held = false; t.hx = t.hz = t.hox = t.hoz = 0;

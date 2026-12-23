@@ -18,7 +18,7 @@ function serviceWorker() {
 const CACHE = 'od-hazaza-${pkg.version}';
 const FILES = ${list};
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
 self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); else if (e.data === 'ver') e.ports[0].postMessage('${pkg.version}'); });
 self.addEventListener('activate', (e) => {

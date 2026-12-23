@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -22,6 +23,8 @@ public class ApkUpdaterPlugin extends Plugin {
 
     private File waiting; // downloaded, but the system has not allowed installs from the game yet
 
+    private volatile boolean busy = false;
+
     @PluginMethod
     public void downloadAndInstall(final PluginCall call) {
         final String url = call.getString("url");
@@ -29,6 +32,11 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("bad url");
             return;
         }
+        if (busy) { // a second tap while downloading
+            call.resolve();
+            return;
+        }
+        busy = true;
         new Thread(() -> {
             try {
                 File dir = new File(getContext().getCacheDir(), "updates");
@@ -50,8 +58,17 @@ public class ApkUpdaterPlugin extends Plugin {
                 int want = c.getContentLength();
                 try (InputStream in = c.getInputStream(); FileOutputStream os = new FileOutputStream(part)) {
                     byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    int n, shown = 0;
+                    long got = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n);
+                        got += n;
+                        int percent = want > 0 ? (int) (got * 100 / want) : 0;
+                        if (percent >= shown + 5) {
+                            shown = percent;
+                            notifyListeners("progress", new JSObject().put("percent", percent));
+                        }
+                    }
                 } finally {
                     c.disconnect();
                 }
@@ -60,6 +77,8 @@ public class ApkUpdaterPlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "download failed" : e.getMessage());
+            } finally {
+                busy = false;
             }
         }).start();
     }

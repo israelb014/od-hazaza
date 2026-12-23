@@ -122,8 +122,13 @@ class Audio {
   tick(hot: boolean) { if (this.ctx && this.sfxOn) this.tone('kalimba', this.deg(hot ? 1 : 0, 3), hot ? 0.12 : 0.06, this.sfx); }
   private noise(dur: number, f0: number, g0: number, f1: number) { const c = this.ctx!, t = c.currentTime; const s = c.createBufferSource(); s.buffer = this.notes.get('white') || (() => { const b = this.buf(1, () => Math.random() * 2 - 1); this.notes.set('white', b); return b; })(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); s.connect(f).connect(g).connect(this.sfx); s.start(t); s.stop(t + dur); }
 
-  setSong(i: number) { this.song = i % SONGS.length; this.bar = 0; this.motif = []; if (this.ctx) this.next = Math.max(this.next > this.ctx.currentTime + 2 ? this.ctx.currentTime + 1 : this.next, this.ctx.currentTime + 0.4); this.startMusic(); }
-  private startMusic() { if (!this.ctx || this.timer) return; this.next = this.ctx.currentTime + 0.4; this.timer = window.setInterval(() => this.sched(), 500); }
+  /** Each song plays through its own fader, so a new one can push the old one out instead of piling on top. */
+  private bus: GainNode | null = null;
+  setSong(i: number) {
+    i %= SONGS.length; if (this.bus && i === this.song) return; this.song = i; if (this.ctx) { const old = this.bus; if (old) { old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.28); setTimeout(() => old.disconnect(), 2500); } this.bus = this.ctx.createGain(); this.bus.connect(this.mus); }
+    this.bar = 0; this.motif = []; if (this.ctx) this.next = this.ctx.currentTime + 0.4; this.startMusic();
+  }
+  private startMusic() { if (!this.ctx || !this.bus || this.timer) return; this.next = this.ctx.currentTime + 0.4; this.timer = window.setInterval(() => this.sched(), 500); }
   private motif: (number | null)[] = [];
   private newMotif(dens: number): (number | null)[] { let at = Math.floor(Math.random() * 4); const up = Math.random() < 0.5 ? 1 : -1; return Array.from({ length: 8 }, (_, i) => { if (i && Math.random() > dens * (i % 2 ? 0.7 : 1.15)) return null; const v = at; at = Math.max(0, Math.min(7, at + (Math.random() < 0.7 ? up : -up) * (Math.random() < 0.75 ? 1 : 2))); if (at === v) at = v ? v - 1 : 1; return v; }); }
   private sched() {
@@ -131,15 +136,15 @@ class Audio {
     while (this.next < c.currentTime + 1.2) {
       const s = SONGS[this.song], form = Math.floor(this.bar / 4) % 4, k = this.bar % 4, ch = (form === 2 ? s.b : s.chords)[k], t = this.next, B = s.bar;
       const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.setValueAtTime(s.cut * 0.6, t); f.frequency.linearRampToValueAtTime(s.cut * (1.1 + this.energy * 0.8), t + B * 0.5); f.frequency.linearRampToValueAtTime(s.cut * 0.6, t + B + 2);
-      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((s.pad === 'sawtooth' ? 0.050 : s.pad === 'sine' ? 0.085 : 0.075) * s.vol, t + B * 0.38); g.gain.linearRampToValueAtTime(0, t + B + 2.2); f.connect(g); g.connect(this.mus); this.wire();
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((s.pad === 'sawtooth' ? 0.050 : s.pad === 'sine' ? 0.085 : 0.075) * s.vol, t + B * 0.38); g.gain.linearRampToValueAtTime(0, t + B + 2.2); f.connect(g); g.connect(this.bus!); this.wire();
       ch.forEach((d, i) => { for (const det of [-4, 5]) { const o = c.createOscillator(); o.type = s.pad; o.frequency.value = hz(this.deg(d, 0)); o.detune.value = det + (i - 1.5) * 1.5; o.connect(f); o.start(t); o.stop(t + B + 2.3); } });
-      const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = hz(this.deg(ch[0], -1)); const bg = c.createGain(); bg.gain.setValueAtTime(0, t); bg.gain.linearRampToValueAtTime(0.13 * Math.min(1.15, s.vol), t + 0.5); bg.gain.linearRampToValueAtTime(0, t + B + 0.6); b.connect(bg).connect(this.mus); b.start(t); b.stop(t + B + 0.7);
+      const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = hz(this.deg(ch[0], -1)); const bg = c.createGain(); bg.gain.setValueAtTime(0, t); bg.gain.linearRampToValueAtTime(0.13 * Math.min(1.15, s.vol), t + 0.5); bg.gain.linearRampToValueAtTime(0, t + B + 0.6); b.connect(bg).connect(this.bus!); b.start(t); b.stop(t + B + 0.7);
       // A short motif is stated, answered, varied and closed over every four bars, so the tune is something to remember.
       if (k === 0 && (form === 0 || form === 2 || !this.motif.length)) this.motif = this.newMotif(s.dens);
       if (this.bar % 16 !== 15) this.motif.forEach((m, i) => {
         if (m === null || (k === 3 && i > 4)) return; if (k === 2 && i % 2 && Math.random() < 0.5) return;
-        const n = ch[m % 4] + (m > 3 ? 7 : 0) + (k === 1 && i === 6 ? 1 : 0); this.tone(s.pluck, this.deg(n, s.oct), (i === 0 ? 0.17 : 0.11 + Math.random() * 0.05) * s.vol, this.mus, t + (i / 8) * B + (Math.random() - 0.5) * 0.03, 0, ((m % 4) - 1.5) * 0.28);
-        if (this.energy > 0.5 && i % 4 === 0) this.tone(s.pluck, this.deg(n, s.oct) + 12, 0.05 * s.vol, this.mus, t + (i / 8) * B + 0.02, 0, 0.5);
+        const n = ch[m % 4] + (m > 3 ? 7 : 0) + (k === 1 && i === 6 ? 1 : 0); this.tone(s.pluck, this.deg(n, s.oct), (i === 0 ? 0.17 : 0.11 + Math.random() * 0.05) * s.vol, this.bus!, t + (i / 8) * B + (Math.random() - 0.5) * 0.03, 0, ((m % 4) - 1.5) * 0.28);
+        if (this.energy > 0.5 && i % 4 === 0) this.tone(s.pluck, this.deg(n, s.oct) + 12, 0.05 * s.vol, this.bus!, t + (i / 8) * B + 0.02, 0, 0.5);
       });
       this.bar++; this.next += B;
     }

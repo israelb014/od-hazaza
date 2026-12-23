@@ -5,7 +5,7 @@ import { Rng, hashStr, mulberry32, pick, shuffle } from '../core/rng';
 import { UPGRADES, Upgrade } from './upgrades';
 
 export interface RunSave { seed: number; round: number; time: number; score: number; ups: string[]; streak: number; bestStreak: number; wind2: boolean; tiles: number; clean: number; elapsed: number; picks: number; pending?: string[]; due?: number }
-export interface BoardSave { homes: number[]; rows: number[]; cols: number[]; opened: number[]; magnets: number[]; tools: Record<string, number>; bt: number; started: boolean; touched: boolean; far: number; frozen: number }
+export interface BoardSave { homes: number[]; rows: number[]; cols: number[]; opened: number[]; magnets: number[]; tools: Record<string, number>; bt: number; started: boolean; touched: boolean; far: number; frozen: number; spent: number; marks: number[] }
 export type Mod = 'ice' | 'flip' | 'lock' | 'fuse' | 'gate';
 export interface RunEvent { t: 'time' | 'freeze' | 'row' | 'col' | 'tempo'; v: number; why?: string; cell?: number }
 export const MOD_NAME: Record<Mod, string> = { ice: 'קרח', flip: 'דו צדדי', lock: 'מנעול', fuse: 'פתיל', gate: 'שער' };
@@ -146,11 +146,11 @@ export class Run {
   /** Undoing the step number `steps`: gives back exactly what the clock lost since it was made. */
   rewind(steps: number) { const m = this.marks[steps - 1]; if (m === undefined || !this.n('rewind')) return; this.time = Math.min(this.cap, this.time + Math.max(0, Math.min(20, this.spent - m))); this.spent = m; this.marks.length = steps - 1; }
   /** What this board already paid out, so closing the game in the middle changes nothing. */
-  boardState(): BoardSave { return { homes: [...this.homes], rows: [...this.rows], cols: [...this.cols], opened: [...this.opened], magnets: [...this.magnets], tools: { ...this.toolsLeft }, bt: this.boardTime, started: this.started, touched: this.touched, far: this.far, frozen: this.frozen }; }
+  boardState(): BoardSave { return { homes: [...this.homes], rows: [...this.rows], cols: [...this.cols], opened: [...this.opened], magnets: [...this.magnets], tools: { ...this.toolsLeft }, bt: this.boardTime, started: this.started, touched: this.touched, far: this.far, frozen: this.frozen, spent: this.spent, marks: [...this.marks] }; }
   restoreBoard(b: Partial<BoardSave>) {
     // saves from before 0.9.8 lack the sets: count everything as paid
     const all = this.lv.pieces.map((_, i) => i); this.homes = new Set(b.homes || all); this.rows = new Set(b.rows || all); this.cols = new Set(b.cols || all); this.opened = new Set(b.opened || all); this.magnets = new Set(b.magnets || all);
-    this.toolsLeft = { ...b.tools }; this.boardTime = b.bt || 0; this.started = b.started ?? true; this.touched = !!b.touched; this.far = b.far || 0; this.frozen = b.frozen || 0;
+    this.toolsLeft = { ...b.tools }; this.boardTime = b.bt || 0; this.started = b.started ?? true; this.touched = !!b.touched; this.far = b.far || 0; this.frozen = b.frozen || 0; this.spent = b.spent || 0; this.marks = b.marks || [];
   }
   save(): RunSave { const { seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks, due } = this; return { due, seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks, pending: this.pending || undefined }; }
   static restore(s: RunSave): Run { const r = new Run(s.seed); Object.assign(r, { ...s, pending: s.pending || null }); return r; }
