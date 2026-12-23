@@ -72,6 +72,7 @@ export class Run {
   /** Seconds passed. Returns false when the run is over. */
   tick(dt: number): boolean {
     if (this.over) return false; this.elapsed += dt; this.boardTime += dt;
+    if (!this.started && this.round === 0 && this.boardTime < 20) return true; // a run opens with the clock at rest, until the first move
     if (!this.started && this.n('think') && this.boardTime < 6 * this.n('think')) return true;
     if (this.frozen > 0) { this.frozen -= dt; if (this.frozen > 0) return true; }
     const now = this.boardTime; while (this.quick.length && now - this.quick[this.quick.length - 1] > 0.8) this.quick.length = 0;
