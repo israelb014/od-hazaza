@@ -36,7 +36,7 @@ export class TrayMenu {
     const holes: THREE.Vector2[] = [];
     for (const d of list) {
       const th = d.theme || theme;
-      const mat = surfaceMaterial({ maps: maps(th.tile, 5), scale: 5, tint: th.tileTint, rough: th.tileRough, metal: th.metal, clearcoat: th.coat, bump: th.bump, inlay: this.atlas.tex, inlayColor: th.id === 'marble' ? 0x94601f : th.inlay, inlayRough: th.inlayRough, inlayMetal: th.inlayMetal });
+      const mat = surfaceMaterial({ maps: th === theme ? maps(th.tile, 5) : B.get(th.tile, 5, Math.min(1024, sz)), scale: 5, tint: th.tileTint, rough: th.tileRough, metal: th.metal, clearcoat: th.coat, bump: th.bump, inlay: this.atlas.tex, inlayColor: th.id === 'marble' ? 0x94601f : th.inlay, inlayRough: th.inlayRough, inlayMetal: th.inlayMetal });
       const g = slabGeometry(d.w - 0.045, d.h - 0.045, TH, 0.11, 0.05); const m = add(g, mat, TH / 2);
       const cx = d.x + d.w / 2 - cols / 2, cz = d.y + d.h / 2 - rows / 2; m.position.set(cx, TH / 2 + 0.004, cz); mat.u.uOff.value.set(cx + 0.31, cz + 0.2);
       mat.u.uRect.value.copy(this.atlas.add(px * d.w, px * d.h, (c, w, h) => this.face(c, w, h, d), Math.max(1.2, px / 170)));

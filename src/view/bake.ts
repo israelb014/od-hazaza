@@ -130,5 +130,6 @@ export class Baker {
     this.r.setRenderTarget(null); rt.dispose(); return ms;
   }
   /** Drops the least recently used maps. */
-  trim(keep = 14) { for (const [k, m] of this.cache) { if (this.cache.size <= keep) break; m.dispose(); this.cache.delete(k); } }
+  /** A board with every rule on it holds ten surfaces, so eleven never touches one in use. Large ones cost 45 MB each. */
+  trim(keep = [...this.cache.keys()].some((k) => k.includes('/2048/')) ? 11 : 14) { for (const [k, m] of this.cache) { if (this.cache.size <= keep) break; m.dispose(); this.cache.delete(k); } }
 }

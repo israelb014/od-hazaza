@@ -119,6 +119,11 @@ export class Stage {
     this.key.color.set(t.key); this.key.intensity = t.keyPow; this.fill.color.set(t.sky);
     this.invalidate(true);
   }
+  /** Paints a theme's surfaces ahead of time, one per idle moment, so the board that uses it opens without a hitch. */
+  warm(t: Theme) {
+    const jobs: (() => void)[] = [() => { if (!this.envs.has(t.id)) this.envs.set(t.id, this.makeEnv(t)); }, ...([[t.table, 7], [t.floor, 4], [t.frame, 5], [t.tile, 5]] as const).map(([k, s]) => () => { this.baker.get(k, s, this.texSize); })];
+    const next = () => { jobs.shift()?.(); if (jobs.length) setTimeout(next, 60); }; setTimeout(next, 420); // after the cards have come in
+  }
   /** A small photo studio: soft boxes in a dark room, tinted per theme. */
   private makeEnv(t: Theme): THREE.Texture {
     const s = new THREE.Scene();
