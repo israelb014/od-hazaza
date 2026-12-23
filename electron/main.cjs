@@ -9,7 +9,7 @@ let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 720, minWidth: 800, minHeight: 450,
-    title: 'עוד הזזה', backgroundColor: '#0d2236', autoHideMenuBar: true, fullscreen: true,
+    title: 'עוד הזזה', backgroundColor: '#1a100a', autoHideMenuBar: true, fullscreen: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });

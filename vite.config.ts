@@ -20,7 +20,7 @@ const FILES = ${list};
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
 });
-self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });
+self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); else if (e.data === 'ver') e.ports[0].postMessage('${pkg.version}'); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('od-hazaza-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
