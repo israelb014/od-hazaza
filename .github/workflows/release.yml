@@ -97,6 +97,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx electron-builder --win --publish never
+      - name: Play the packaged game
+        timeout-minutes: 10
+        run: node scripts/win-test.mjs play "release/win-unpacked/Od Hazaza.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: win-shots, path: 'win-shots/*', if-no-files-found: ignore, retention-days: 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -152,3 +158,26 @@ jobs:
           git add -A
           git commit -q -m "Web build ${GITHUB_REF_NAME}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+  windows-update:
+    name: Windows update from the previous version
+    needs: release
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Install the previous release, play, accept the update
+        timeout-minutes: 15
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OLD=$(gh release list --repo "$GITHUB_REPOSITORY" -L 2 --json tagName -q '.[1].tagName')
+          mkdir -p old && gh release download "$OLD" --repo "$GITHUB_REPOSITORY" -p '*-setup.exe' -D old
+          node scripts/win-test.mjs update old/*-setup.exe "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: win-update-shots, path: 'win-shots/*', if-no-files-found: ignore, retention-days: 1 }
