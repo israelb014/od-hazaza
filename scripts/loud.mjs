@@ -1,0 +1,6 @@
+// Listens to the real mix: peak and average level of each song, alone and with play on top.
+import { open, plan, doMove } from './lib.mjs'; const { b, p } = await open(); await p.mouse.click(5, 5); await p.waitForTimeout(400);
+await p.evaluate(async () => { const { audio } = __oh; const c = audio.ctx, n = c.createAnalyser(); n.fftSize = 32768; const cn = AudioNode.prototype; audio.master.connect(n); window.__m = { n, d: new Float32Array(n.fftSize) }; void cn; });
+const meas = (ms) => p.evaluate(async (ms) => { const { n, d } = __m; let pk = 0, sum = 0, k = 0; const t = performance.now(); while (performance.now() - t < ms) { await new Promise((r) => setTimeout(r, 600)); n.getFloatTimeDomainData(d); for (const x of d) { pk = Math.max(pk, Math.abs(x)); sum += x * x; k++; } } const db = (x) => (20 * Math.log10(x + 1e-9)).toFixed(1); return `peak ${db(pk)} rms ${db(Math.sqrt(sum / k))}`; }, ms);
+for (let w = 0; w < 8; w++) { await p.evaluate((w) => { __oh.app.level(w, 11); }, w); await p.waitForTimeout(5000); const quiet = await meas(5000); const run = (async () => { for (let i = 0; i < 9; i++) { const m = (await plan(p))?.[0]; if (!m) break; await doMove(p, m, i % 2 === 0); await p.waitForTimeout(150); } })(); const busy = await meas(2400); await run; console.log(w + 1, 'music', quiet, '| with play', busy); }
+await b.close();

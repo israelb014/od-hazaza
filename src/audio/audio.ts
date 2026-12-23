@@ -25,6 +25,7 @@ const SONGS: Song[] = [
 ];
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
+const SR = 48000;
 class Audio {
   ctx: AudioContext | null = null;
   private master!: GainNode; private sfx!: GainNode; private mus!: GainNode; private rev!: ConvolverNode; private sfxRev!: GainNode;
@@ -33,34 +34,47 @@ class Audio {
   private mat: Mat = 'wood'; private song = 0; private timer = 0; private bar = 0; private next = 0; private lastHit = 0;
   sfxOn = true; musicOn = true; sfxVol = 1; musicVol = 1; energy = 0;
 
+  /** Sounds are computed before the first touch, a slice at a time, so that touch never stutters. */
+  private queue: (() => void)[] = []; private warming = 0;
+  warm() {
+    this.queue = [() => (this.imp ||= this.impulse(2.4, SR)), () => (this.bed ||= this.slideBed()), () => { if (!this.hits.has(this.mat)) this.makeHits(this.mat); }, ...['kalimba', 'low', SONGS[this.song].pluck, 'glass', 'bell'].map((k) => () => this.note(k)), () => { if (!this.hits.has('metal')) this.makeHits('metal'); }, () => this.build()];
+    if (!this.warming) { const go = () => { const f = this.queue.shift(); if (!f) { this.warming = 0; return; } f(); this.warming = window.setTimeout(go, 45); }; this.warming = window.setTimeout(go, 60); }
+  }
+  private imp: AudioBuffer | null = null; private bed: AudioBuffer | null = null;
+  private slideBed() { let l = 0; return this.buf(2, (_t, i) => { const w = Math.random() * 2 - 1; l = l * 0.6 + w * 0.4; return l * (0.75 + 0.25 * Math.sin(i / 190) * Math.sin(i / 1230)); }); }
   /** Call from a user gesture. */
   unlock() {
     if (!this.ctx) {
-      try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
-      const c = this.ctx;
-      this.master = c.createGain(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.16;
-      this.master.connect(comp).connect(c.destination); this.master.gain.value = 0.9;
-      this.sfx = c.createGain(); this.mus = c.createGain(); this.sfx.connect(this.master); this.mus.connect(this.master);
-      this.rev = c.createConvolver(); this.rev.buffer = this.impulse(2.4); const rg = c.createGain(); rg.gain.value = 0.5; this.rev.connect(rg).connect(this.master);
-      this.sfxRev = c.createGain(); this.sfxRev.gain.value = 0.10; this.sfx.connect(this.sfxRev).connect(this.rev);
-      const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = nb.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * 0.6 + w * 0.4; d[i] = l * (0.75 + 0.25 * Math.sin(i / 190) * Math.sin(i / 1230)); }
-      const src = c.createBufferSource(); src.buffer = nb; src.loop = true; this.slideF = c.createBiquadFilter(); this.slideF.type = 'bandpass'; this.slideG = c.createGain(); this.slideG.gain.value = 0; src.connect(this.slideF).connect(this.slideG).connect(this.sfx); src.start();
+      this.build(); if (!this.pre) return; this.ctx = this.pre; this.bedSrc?.start();
       this.levels(); this.setMaterial(this.mat); this.setSong(this.song);
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.ctx?.suspend(); else this.ctx?.resume(); });
     }
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
   }
+  private pre: AudioContext | null = null; private bedSrc: AudioBufferSourceNode | null = null;
+  /** The device and the mixer, made while nobody is waiting; silent until unlock(). */
+  private build() {
+      if (this.pre) return; try { this.pre = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+      const c = this.pre;
+      this.master = c.createGain(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.16;
+      this.master.connect(comp).connect(c.destination); this.master.gain.value = 0.9;
+      this.sfx = c.createGain(); this.mus = c.createGain(); this.sfx.connect(this.master); this.mus.connect(this.master);
+      this.rev = c.createConvolver(); this.rev.buffer = c.sampleRate === SR && this.imp ? this.imp : this.impulse(2.4, c.sampleRate); const rg = c.createGain(); rg.gain.value = 0.5; this.rev.connect(rg).connect(this.master);
+      this.sfxRev = c.createGain(); this.sfxRev.gain.value = 0.10; this.sfx.connect(this.sfxRev).connect(this.rev);
+      const nb = (this.bed ||= this.slideBed());
+      const src = c.createBufferSource(); src.buffer = nb; src.loop = true; this.slideF = c.createBiquadFilter(); this.slideF.type = 'bandpass'; this.slideG = c.createGain(); this.slideG.gain.value = 0; src.connect(this.slideF).connect(this.slideG).connect(this.sfx); this.bedSrc = src;
+  }
   levels() { if (!this.ctx) return; const t = this.ctx.currentTime; this.sfx.gain.setTargetAtTime(this.sfxOn ? this.sfxVol : 0, t, 0.03); this.mus.gain.setTargetAtTime(this.musicOn ? this.musicVol * 0.5 : 0, t, 0.15); if (this.musicOn) this.startMusic(); }
-  private impulse(s: number) {
-    const c = this.ctx!, n = Math.floor(c.sampleRate * s), b = c.createBuffer(2, n, c.sampleRate);
+  private impulse(s: number, sampleRate: number) {
+    const n = Math.floor(sampleRate * s), b = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate });
     for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; const k = 0.75 - 0.6 * t; l += k * ((Math.random() * 2 - 1) - l); d[i] = l * (1 - t) ** 3.2 * (i < 400 ? i / 400 : 1); } }
     return b;
   }
-  private buf(sec: number, f: (t: number, i: number) => number) { const c = this.ctx!, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = f(i / c.sampleRate, i); return b; }
+  private buf(sec: number, f: (t: number, i: number) => number) { const n = Math.floor(SR * sec), b = new AudioBuffer({ numberOfChannels: 1, length: n, sampleRate: SR }), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = f(i / SR, i); return b; }
   private makeHits(m: Mat) {
     const s = M[m], out: AudioBuffer[] = [];
     for (let v = 0; v < 5; v++) {
-      const dt = s.r.map(() => 1 + (Math.random() - 0.5) * 0.05), am = s.r.map(() => 0.7 + Math.random() * 0.6), ph = s.r.map(() => Math.random() * 0.6); let lp = 0, lp2 = 0; const a = Math.min(1, (2 * Math.PI * s.nf) / this.ctx!.sampleRate);
+      const dt = s.r.map(() => 1 + (Math.random() - 0.5) * 0.05), am = s.r.map(() => 0.7 + Math.random() * 0.6), ph = s.r.map(() => Math.random() * 0.6); let lp = 0, lp2 = 0; const a = Math.min(1, (2 * Math.PI * s.nf) / SR);
       out.push(this.buf(Math.max(...s.d) * 5 + 0.06, (t) => {
         let x = 0; for (let k = 0; k < s.r.length; k++) x += Math.sin(2 * Math.PI * s.f * s.r[k] * dt[k] * t + ph[k]) * s.g[k] * am[k] * Math.exp(-t / s.d[k]);
         const w = Math.random() * 2 - 1; lp += a * (w - lp); lp2 += a * (lp - lp2); x += lp2 * s.noise * 3.2 * Math.exp(-t / 0.006);
@@ -70,7 +84,7 @@ class Audio {
     }
     this.hits.set(m, out); return out;
   }
-  setMaterial(m: Mat) { this.mat = m; if (!this.ctx) return; if (!this.hits.has(m)) this.makeHits(m); const [f, q] = M[m].slide; this.slideF.frequency.value = f; this.slideF.Q.value = q; }
+  setMaterial(m: Mat) { this.mat = m; if (!this.ctx) { this.warm(); return; } if (!this.hits.has(m)) this.makeHits(m); const [f, q] = M[m].slide; this.slideF.frequency.value = f; this.slideF.Q.value = q; }
   private play(b: AudioBuffer, gain: number, rate = 1, dest: AudioNode = this.sfx, when = 0, pan = 0) {
     const c = this.ctx!; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; const g = c.createGain(); g.gain.value = gain; s.connect(g);
     if (pan) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(dest); } else g.connect(dest); s.start(when || c.currentTime); return g;
@@ -88,7 +102,7 @@ class Audio {
     else if (kind === 'bell') b = this.buf(3, (t) => (Math.sin(w * t + 1.1 * Math.sin(w * 3.5 * t) * Math.exp(-t * 3)) * Math.exp(-t * 1.7) + 0.35 * Math.sin(w * 2.76 * t) * Math.exp(-t * 4)) * Math.min(1, t / 0.002) * 0.36);
     else if (kind === 'glass') b = this.buf(3.4, (t) => (Math.sin(w * t) * 0.7 + Math.sin(w * 2.005 * t) * 0.24 + Math.sin(w * 4.1 * t) * 0.14 * Math.exp(-t * 3)) * Math.exp(-t * 1.4) * Math.min(1, t / 0.03) * 0.42);
     else if (kind === 'low') b = this.buf(1.8, (t) => { let x = 0; for (let k = 1; k < 9; k++) x += Math.sin(w * k * t * (1 + 0.0006 * k * k)) / k * Math.exp(-t * (1.6 + k * 1.5)); return x * Math.min(1, t / 0.002) * 0.36; });
-    else { const sr = this.ctx!.sampleRate, n = Math.round(sr / f), r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random() * 2 - 1; for (let p = 0; p < 3; p++) for (let i = 0; i < n; i++) r[i] = (r[i] + r[(i + 1) % n]) / 2; let j = 0; b = this.buf(2.4, (t) => { const x = r[j]; r[j] = (r[j] + r[(j + 1) % n]) * 0.4985; j = (j + 1) % n; return x * 0.9 * Math.min(1, t / 0.001) * (1 - t / 2.4); }); }
+    else { const sr = SR, n = Math.round(sr / f), r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random() * 2 - 1; for (let p = 0; p < 3; p++) for (let i = 0; i < n; i++) r[i] = (r[i] + r[(i + 1) % n]) / 2; let j = 0; b = this.buf(2.4, (t) => { const x = r[j]; r[j] = (r[j] + r[(j + 1) % n]) * 0.4985; j = (j + 1) % n; return x * 0.9 * Math.min(1, t / 0.001) * (1 - t / 2.4); }); }
     this.notes.set(kind, b); return b;
   }
   private tone(kind: string, midi: number, gain: number, dest: AudioNode, when = 0, wet = 0, pan = 0) { const g = this.play(this.note(kind), gain, hz(midi) / 261.63, dest, when, pan); if (wet) { const w = this.ctx!.createGain(); w.gain.value = wet; g.connect(w).connect(this.rev); } }

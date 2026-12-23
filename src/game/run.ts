@@ -17,7 +17,7 @@ export const boardKey = (seed: number, round: number, ups: string[]) => `${seed}
 export function boardSpec(seed: number, round: number, ups: string[]): { spec: Spec; mods: Mod[]; seed: number } {
   const s = hashStr(`${seed}:${round}`), r = mulberry32(s); const n = (id: string) => ups.filter((u) => u === id).length;
   const breather = n('small') && round % 4 === 3;
-  let want = wantedMoves(round) * (n('gamble') ? 1.2 : 1) - n('head') * 2; if (breather) want *= 0.5; want = Math.max(3, want);
+  let want = wantedMoves(round) * (n('gamble') ? 1.2 : 1) - n('head') * 3; if (breather) want *= 0.5; want = Math.max(3, want);
   const big = !breather && round >= 6 && (round >= 14 || r() < 0.55); const w = big ? 4 : 3, h = 3;
   const mods: Mod[] = [];
   if (round >= 3 && !breather) {
@@ -60,7 +60,7 @@ export class Run {
   begin(b: { lv: Level; mods: Mod[] }) {
     this.lv = b.lv; this.mods = b.mods; this.board = new Board(b.lv); this.homes.clear(); this.rows.clear(); this.cols.clear(); this.magnets.clear(); this.opened.clear();
     this.recent = []; this.quick = []; this.boardTime = 0; this.started = false; this.touched = false; this.frozen = 0;
-    const uses = this.n('recharge') ? 2 : 1; this.toolsLeft = {}; for (const t of ['swap', 'lift', 'freeze', 'guide']) if (this.n(t)) this.toolsLeft[t] = uses;
+    const uses = this.n('recharge') ? 2 : 1; this.toolsLeft = {}; for (const t of ['swap', 'lift', 'freeze', 'guide']) if (this.n(t) && (t !== 'swap' || this.round % 2 === 1) && (t !== 'lift' || this.round % 2 === 0)) this.toolsLeft[t] = uses;
     const s = this.board.initial(); for (let c = 0; c < this.board.n; c++) if (s.c[c] < WALL && this.home(s, c)) this.homes.add(s.c[c] & ID);
   }
   private home(s: State, c: number) { const p = this.board.lv.pieces[s.c[c] & ID]; return !p.home || this.board.isHome(c, s.c[c]); }
@@ -86,7 +86,7 @@ export class Run {
   moved(before: State, ms: Move[], after: State) {
     this.started = true; const now = this.boardTime; const last = this.quick[this.quick.length - 1];
     if (last !== undefined && now - last > 0.8) this.quick.length = 0; this.quick.push(now);
-    if (ms.length >= 2 && this.n('push')) this.add(0.4 * this.n('push'), 'רכבת');
+    if (ms.length >= 2 && this.n('push')) this.add(0.7 * this.n('push'), 'רכבת');
     for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (p?.ice && this.n('skates')) this.freeze(1.5); }
     const { w, h } = this.lv;
     for (let c = 0; c < this.board.n; c++) {
@@ -94,7 +94,7 @@ export class Run {
       if (v & FLAG && !this.opened.has(id) && !Array.from(before.c).includes(v)) { this.opened.add(id); if (p.lock && this.n('master')) this.add(4, 'מנעול', c); if (p.fuse && this.n('fire')) this.add(4, 'כיבוי', c); }
       if (p.home && !this.homes.has(id) && this.board.isHome(c, v)) {
         this.homes.add(id); this.tiles++; this.recent.push(now);
-        if (this.n('homesec')) this.add(0.5 * this.n('homesec'), 'הביתה', c);
+        if (this.n('homesec')) this.add(0.7 * this.n('homesec'), 'הביתה', c);
         const x = c % w, y = Math.floor(c / w); if (this.n('corner') && (x === 0 || x === w - 1) && (y === 0 || y === h - 1)) this.add(1.5 * this.n('corner'), 'פינה', c);
         this.recent = this.recent.filter((t) => now - t < 5); if (this.n('combo') && this.recent.length >= 3) { this.recent = []; this.freeze(3); }
       }
@@ -109,7 +109,7 @@ export class Run {
     for (const m of this.board.moves(s)) { const v = s.c[m.cell], id = v & ID, p = this.lv.pieces[id]; if (this.magnets.has(id) || !p.home || p.ice || p.flip || m.dist !== 1 || this.board.isHome(m.cell, v)) continue; if (this.board.isHome(this.board.at(m.cell, m.dir, 1), v)) { this.magnets.add(id); return m; } }
     return null;
   }
-  useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(7); return true; }
+  useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(5); return true; }
   /** Board solved in `moves`. */
   solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean } {
     const opt = this.lv.opt || moves; const clean = moves <= opt + 2 + Math.floor(opt * 0.15); const fast = this.boardTime < this.par;
@@ -118,7 +118,7 @@ export class Run {
     let gain = this.par * pay * eff;
     if (clean) { this.streak++; this.clean++; gain += 5 * this.n('clean'); if (this.n('chain')) gain += Math.min(6, this.streak); } else this.streak = this.n('keeper') ? Math.max(0, this.streak - 1) : 0;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
-    if (fast) gain += 4 * this.n('sprint'); gain += this.time * 0.08 * this.n('interest');
+    if (fast) gain += 4 * this.n('sprint'); gain += this.time * 0.12 * this.n('interest');
     const points = Math.round((opt * 10 + (clean ? 50 : 0) + Math.max(0, Math.round((this.par - this.boardTime) * 4))) * this.multiplier);
     this.score += points; this.add(gain, 'לוח'); this.round++;
     return { gain, points, clean, fast };

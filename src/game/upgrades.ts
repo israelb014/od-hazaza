@@ -2,14 +2,14 @@
 export interface Upgrade { id: string; name: string; text: string; icon: string; kind: 'tool' | 'time' | 'board' | 'score' | 'sense'; max?: number; needs?: string[]; minRound?: number }
 export const UPGRADES: Upgrade[] = [
   // tools: used by hand, once per board
-  { id: 'swap', name: 'החלפה', text: 'פעם בלוח: מחליפים בין שני אריחים, והאריח האחרון יוצא מהלוח.', icon: 'swap', kind: 'tool' },
-  { id: 'lift', name: 'צבת', text: 'פעם בלוח: מוציאים אריח אחד ונשאר עוד רווח.', icon: 'lift', kind: 'tool' },
-  { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 7 שניות.', icon: 'snow', kind: 'tool' },
+  { id: 'swap', name: 'החלפה', text: 'פעם בכל לוח שני: מחליפים בין שני אריחים, והאריח האחרון יוצא מהלוח.', icon: 'swap', kind: 'tool' },
+  { id: 'lift', name: 'צבת', text: 'פעם בכל לוח שני: מוציאים אריח אחד ונשאר עוד רווח.', icon: 'lift', kind: 'tool' },
+  { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 5 שניות.', icon: 'snow', kind: 'tool' },
   { id: 'guide', name: 'מצפן', text: 'פעם בלוח: שלושת המהלכים הבאים משחקים את עצמם.', icon: 'compass', kind: 'tool' },
   { id: 'recharge', name: 'טעינה כפולה', text: 'כל כלי עובד פעמיים בכל לוח.', icon: 'bolt', kind: 'tool', needs: ['swap', 'lift', 'freeze', 'guide'] },
   { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'gear', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
   // time
-  { id: 'homesec', name: 'הביתה', text: 'אריח שמגיע לראשונה למקומו נותן חצי שנייה.', icon: 'home', kind: 'time', max: 3 },
+  { id: 'homesec', name: 'הביתה', text: 'אריח שמגיע לראשונה למקומו נותן 0.7 שנייה.', icon: 'home', kind: 'time', max: 3 },
   { id: 'rowsec', name: 'שורה שלמה', text: 'השלמת שורה בפעם הראשונה בלוח נותנת 2 שניות.', icon: 'row', kind: 'time', max: 2 },
   { id: 'colsec', name: 'עמודה שלמה', text: 'השלמת עמודה בפעם הראשונה בלוח נותנת 2 שניות.', icon: 'col', kind: 'time', max: 2 },
   { id: 'corner', name: 'אבני פינה', text: 'אריח פינה שמגיע הביתה נותן שנייה וחצי.', icon: 'corner', kind: 'time', max: 2 },
@@ -19,16 +19,16 @@ export const UPGRADES: Upgrade[] = [
   { id: 'tank', name: 'שעון גדול', text: 'השעון מחזיק 25 שניות יותר, ומתמלא מיד ב-15.', icon: 'tank', kind: 'time', max: 2 },
   { id: 'think', name: 'רגע לחשוב', text: 'השעון מתחיל לרוץ רק במהלך הראשון, עד 6 שניות.', icon: 'eye', kind: 'time', max: 2 },
   { id: 'wind2', name: 'נשמה שנייה', text: 'פעם אחת בריצה: כשהזמן נגמר חוזרות 20 שניות.', icon: 'heart', kind: 'time' },
-  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה 0.4 שנייה.', icon: 'train', kind: 'time', max: 2 },
+  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה 0.7 שנייה.', icon: 'train', kind: 'time', max: 2 },
   { id: 'tempo', name: 'קצב', text: 'חמישה מהלכים מהירים ברצף, והשעון רץ בחצי מהירות כל עוד ממשיכים.', icon: 'wave', kind: 'time' },
-  { id: 'interest', name: 'ריבית', text: 'בסוף לוח מתווספים 8 אחוז מהזמן שנשאר.', icon: 'percent', kind: 'time', max: 2 },
+  { id: 'interest', name: 'ריבית', text: 'בסוף לוח מתווספים 12 אחוז מהזמן שנשאר.', icon: 'percent', kind: 'time', max: 2 },
   { id: 'sprint', name: 'ספרינט', text: 'סיום לפני זמן היעד נותן 4 שניות.', icon: 'flag', kind: 'time', max: 2 },
   { id: 'last10', name: 'קצה החבל', text: 'ב-10 השניות האחרונות השעון רץ בחצי מהירות.', icon: 'rope', kind: 'time' },
   { id: 'rewind', name: 'גלגול לאחור', text: 'ביטול מהלך מחזיר גם את הזמן שעבר מאז.', icon: 'undo', kind: 'time' },
   // boards
   { id: 'gap2', name: 'רווח שני', text: 'בכל לוח יש עוד משבצת ריקה.', icon: 'gap', kind: 'board' },
   { id: 'joker', name: 'ג׳וקר', text: 'האריח האחרון מתאים לכל מקום.', icon: 'joker', kind: 'board' },
-  { id: 'head', name: 'התחלה טובה', text: 'לוחות מתחילים 2 מהלכים קרוב יותר לפתרון.', icon: 'steps', kind: 'board', max: 3 },
+  { id: 'head', name: 'התחלה טובה', text: 'לוחות מתחילים 3 מהלכים קרוב יותר לפתרון.', icon: 'steps', kind: 'board', max: 3 },
   { id: 'gate', name: 'שער קבוע', text: 'בכל לוח השורה האמצעית מחוברת מקצה לקצה.', icon: 'gate', kind: 'board' },
   { id: 'small', name: 'מנוחה', text: 'כל לוח רביעי קצר במיוחד.', icon: 'cup', kind: 'board' },
   { id: 'magnet', name: 'מגנט', text: 'אריח שהבית הריק שלו צמוד אליו קופץ לשם לבד, פעם אחת לכל אריח.', icon: 'magnet', kind: 'board' },

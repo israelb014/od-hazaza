@@ -5,6 +5,7 @@ import '@fontsource/ibm-plex-sans-hebrew/700.css';
 import './style.css';
 import { loadFonts } from './view/atlas';
 import { App } from './game/app';
+import { audio } from './audio/audio';
 import { load, P } from './game/save';
 
 document.documentElement.dataset.in = 'touch';
@@ -13,7 +14,7 @@ document.documentElement.dataset.in = 'touch';
   await loadFonts();
   try {
     const app = new App(document.getElementById('gl') as HTMLCanvasElement);
-    window.__oh = { app, get P() { return P; } };
+    window.__oh = { app, audio, get P() { return P; } };
     app.boot();
   } catch (e) {
     console.error(e);

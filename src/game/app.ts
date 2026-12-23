@@ -53,7 +53,7 @@ export class App {
   private soundOf(t: Theme): Mat { return P.set.sound === 'auto' ? t.sound : (P.set.sound as Mat); }
 
   // ---------- layers and input ----------
-  private clear() { this.token++; this.menu?.dispose(); this.menu = null; if (this.play) { this.play.dispose(); this.play = null; } this.run = null; this.hud = null; this.hudFocus = false; $ui().replaceChildren(); this.layers = []; audio.energy = 0; }
+  private clear() { this.sheet = null; this.token++; this.menu?.dispose(); this.menu = null; if (this.play) { this.play.dispose(); this.play = null; } this.run = null; this.hud = null; this.hudFocus = false; $ui().replaceChildren(); this.layers = []; audio.energy = 0; }
   private push(cls: string, back?: () => void, act?: Layer['act']): HTMLElement { const e = el('div', 'layer ' + cls); $ui().append(e); this.layers.push({ el: e, back, act }); return e; }
   private pop() { const l = this.layers.pop(); l?.el.remove(); }
   private focusFirst() { const t = this.layers[this.layers.length - 1]; if (!t) return; const f = t.el.querySelector<HTMLElement>('.f[data-first]:not([disabled])') || t.el.querySelector<HTMLElement>('.f:not([disabled])'); if (f) f.focus({ preventScroll: true }); }
@@ -109,7 +109,7 @@ export class App {
 
   worlds() {
     this.clear(); P.active = undefined; this.redraw = () => this.worlds(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const back = () => this.home(); const e = this.push('', back); const h = this.head('מסע', back, `<span class="num">${allStars(P)}</span>${icon('star')}`); h.dataset.inset = 't'; e.append(h); const w = wide(); let first = 0; for (let i = 0; i < 8; i++) if (worldReady(i) && worldOpen(P, i)) first = i;
-    const it: TrayItem[] = WORLDS.map((d, i) => { const open = worldReady(i) && worldOpen(P, i); return { id: String(i), title: d.name, sub: !worldReady(i) ? 'בגרסה הבאה' : open ? `${worldStars(P, i)} מתוך 60` : `עוד ${10 - worldDone(P, i - 1)} שלבים`, icon: open ? d.icon : 'lock', x: w ? i % 4 : i % 2, y: w ? Math.floor(i / 4) : Math.floor(i / 2), w: 1, h: 1, theme: themeById(d.theme), off: !open, first: i === first }; });
+    const it: TrayItem[] = WORLDS.map((d, i) => { const open = worldReady(i) && worldOpen(P, i); return { id: String(i), title: d.name, sub: !worldReady(i) ? 'בגרסה הבאה' : open ? `${worldStars(P, i)} מתוך 60` : worldOpen(P, i - 1) ? `עוד ${10 - worldDone(P, i - 1)} ב${WORLDS[i - 1].name}` : '', icon: open ? d.icon : 'lock', x: w ? i % 4 : i % 2, y: w ? Math.floor(i / 4) : Math.floor(i / 2), w: 1, h: 1, theme: themeById(d.theme), off: !open, first: i === first }; });
     this.pad = { l: 18, r: 18, t: 14, b: 22 }; this.menu = new TrayMenu(this.stage, t, w ? 4 : 2, w ? 2 : 4, it, e, (id) => { audio.ui('open'); this.world(+id); }); this.insets(); this.focusFirst();
   }
   world(w: number) {
@@ -139,14 +139,15 @@ export class App {
     const p = this.play!; this.leaveHud(); setTimeout(() => { if (this.play !== p) return; audio.solve(this.run ? this.run.streak : 0); buzz('big'); let went = false; const go = () => { if (went || this.play !== p) return; went = true; off(); then(); }; const skip = (e: Event) => { if (e.type === 'keydown' && (e as KeyboardEvent).repeat) return; p.view.skipCelebration(); }; const off = () => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); }; addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true); p.view.celebrate().then(go); }, 150);
   }
   private sheetWin(stars: number | null, info: string, next: string, onNext: () => void, onAgain: (() => void) | null, onBack: () => void, extra = '') {
-    this.checkAch(); const s = this.sheet = el('div', 'sheet'); const close = (f: () => void) => () => { audio.ui('ok'); s.remove(); this.sheet = null; f(); this.insets(); };
+    this.checkAch(); const s = this.sheet = el('div', 'sheet'); const hide = (v: string) => this.hud?.root.querySelectorAll<HTMLElement>('.hud.b,.hud.a .key').forEach((x) => (x.style.visibility = v)); const close = (f: () => void) => () => { audio.ui('ok'); s.remove(); this.sheet = null; hide(''); f(); this.insets(); };
     if (stars !== null) { s.append(el('div', 'big3', [0, 1, 2].map((i) => icon('star', i < stars ? 'on' : '')).join(''))); for (let i = 0; i < stars; i++) setTimeout(() => audio.star(i), i * 120 + 60); }
-    s.append(el('div', 'res', info + extra)); const r = el('div', 'rowb'); r.append(btn('btn main', next, null, close(onNext), true)); if (onAgain) { const a = btn('btn', 'שוב', 'restart', close(onAgain)); r.append(a); } s.append(r); const b = btn('btn flat', 'לתפריט', null, close(onBack)); b.dataset.back = '1'; s.append(b); this.layers[0].el.append(s); this.hud?.root.querySelectorAll<HTMLElement>('.hud.b').forEach((x) => (x.style.visibility = 'hidden')); (s.querySelector('.main') as HTMLElement).focus({ preventScroll: true });
-    if (!wide()) { this.pad.b = 14; const h = s.getBoundingClientRect().height; this.stage.setInsets({ ...this.stage.insets, b: Math.max(this.stage.insets.b, h - 20) }); }
+    s.append(el('div', 'res', info + extra)); const r = el('div', 'rowb'); r.append(btn('btn main', next, null, close(onNext), true)); if (onAgain) { const a = btn('btn', 'שוב', 'restart', close(onAgain)); r.append(a); } s.append(r); const b = btn('btn flat', 'לתפריט', null, close(onBack)); b.dataset.back = '1'; s.append(b); this.layers[0].el.append(s); hide('hidden'); (s.querySelector('.main') as HTMLElement).focus({ preventScroll: true });
+    if (!wide()) { this.pad.b = 14; const h = s.getBoundingClientRect().height; this.stage.setInsets({ ...this.stage.insets, b: Math.max(this.stage.insets.b, h - 20) }); } else this.sheetInset(r);
   }
+  private sheetInset(r: HTMLElement) { if (wide()) this.stage.setInsets({ ...this.stage.insets, l: Math.max(this.stage.insets.l, r.getBoundingClientRect().right + 16) }); }
   private burnt() {
     const p = this.play!; if (this.run) { setTimeout(() => { if (this.play !== p || !this.run) return; this.run.time = Math.max(0.1, this.run.time - 4); this.popAt('4-', null); p.restart(); }, 700); return; }
-    setTimeout(() => { if (this.play !== p || !p.sess.state.dead) return; const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }, 650);
+    setTimeout(() => { if (this.play !== p || !p.sess.state.dead) return; const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); this.sheetInset(r); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }, 650);
   }
 
   // ---------- in-game controls ----------

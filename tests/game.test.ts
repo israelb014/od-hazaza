@@ -28,7 +28,7 @@ describe('one more', () => {
     for (const u of UPGRADES) for (const r of [3, 8, 13]) if (boardKey(5, r, [u.id]) === boardKey(5, r, [])) expect(runBoard(5, r, [u.id]).lv.start, u.id).toEqual(runBoard(5, r, []).lv.start);
   }, 60000);
   it('has at least 30 upgrades and a run survives save and restore', () => {
-    expect(UPGRADES.length).toBeGreaterThanOrEqual(30); expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(UPGRADES.length);
+    expect(UPGRADES.length).toBe(40); expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(UPGRADES.length);
     const r = new Run(7); r.begin(runBoard(7, 0, [])); r.tick(5); r.solved(9); r.ups.push('tank'); const s = JSON.parse(JSON.stringify(r.save())); expect(Run.restore(s).save()).toEqual(r.save());
   });
 });
