@@ -133,7 +133,7 @@ export class App {
   private wonLevel(w: number, l: number) {
     const p = this.play!; const k = `${w}-${l}`, s = p.stars, old = P.levels[k]; if (s === 3 && (old?.s || 0) < 3) P.st.three++; P.levels[k] = { s: Math.max(s, old?.s || 0), m: Math.min(p.moves, old?.m ?? 1e9), ms: Math.min(p.sess.ms, old?.ms ?? 1e9) }; delete P.resume.journey; saveNow(); if (l + 1 < 20) { /* next board is already on disk */ }
     const full = !old && Array.from({ length: 20 }, (_, i) => P.levels[`${w}-${i}`]).every(Boolean), all = full && WORLDS.every((_, i) => worldDone(P, i) === 20), n = worldReady(w + 1);
-    const head = all ? `<h2>המסע הושלם</h2><p>160 שלבים, <b class="num">${allStars(P)}</b> כוכבים מתוך 480</p>` : full ? `<h2>${WORLDS[w].name}: העולם הושלם</h2><p><b class="num">${worldStars(P, w)}</b> כוכבים מתוך 60</p>` : ''; if (full) p.view.grand = all ? 3 : 2;
+    const head = all ? `<h2>המסע הושלם</h2><p>160 שלבים, <b class="num">${allStars(P)}</b> כוכבים מתוך 480</p>` : full ? `<h2>העולם הושלם</h2><p>${WORLDS[w].name}, <b class="num">${worldStars(P, w)}</b> כוכבים מתוך 60</p>` : ''; if (full) p.view.grand = all ? 3 : 2;
     const more = s < 3 ? `<br>${p.hints ? 'בלי רמז מגיעים לשלושה כוכבים' : `שלושה כוכבים: עד <b class="num">${p.limits[0]}</b>`}` : '';
     this.celebrate(() => { if (full) setTimeout(() => audio.solve(all ? 8 : 5), 250); this.sheetWin(s, `${p.moves === 1 ? 'מהלך <b>אחד</b>' : `<b class="num">${p.moves}</b> מהלכים`}. הכי קצר: <b class="num">${p.opt}</b>${more}`, l < 19 ? 'השלב הבא' : n ? 'העולם הבא' : 'חזרה למסע', () => (l < 19 ? this.level(w, l + 1) : n ? this.level(w + 1, 0) : this.worlds()), () => { p.restart(); }, () => this.world(w), head); });
   }
