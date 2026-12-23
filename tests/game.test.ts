@@ -73,3 +73,23 @@ describe('nothing is paid twice, nothing is lost', () => {
     expect(a.levels).toEqual({ '0-0': { s: 3, m: 4, ms: 100 }, '0-1': { s: 1, m: 9, ms: 9 } }); expect(a.best).toMatchObject({ score: 70, ups: ['swap'] }); const w = fresh(); w.gen = 5; joinProfile(a, w); expect(a.levels).toEqual({}); joinProfile(a, b); expect(a.levels).toEqual({});
   });
 });
+
+describe('fourth review', () => {
+  it('a damaged or hostile code never breaks the profile', () => {
+    const p = migrate({ levels: { '0-0': null, '0-1': { s: '<img src=x>', m: 1, ms: 1 }, '0-2': { s: 9, m: 4, ms: 5 } }, daily: 7, classic: { '3x3': { ms: 5, moves: 6, msMoves: 6, ghost: { save: { lv: 3 } } }, '4x4': 'x' }, best: { score: 'a', round: 4, streak: null, ups: ['swap', '<b>', 3] }, st: { moves: {} }, set: { theme: '"><script>', sfxVol: 'loud', music: 0 }, seen: [1, 'thm:ice'], ach: { first: 'x' }, resume: 5 });
+    expect(p.levels).toEqual({ '0-2': { s: 3, m: 4, ms: 5 } }); expect(p.daily).toEqual({}); expect(p.classic).toEqual({ '3x3': { ms: 5, moves: 6, msMoves: 6 } }); expect(p.best).toEqual({ score: 0, round: 4, streak: 0, ups: ['swap'] }); expect(p.st).toEqual(fresh().st); expect(p.set).toEqual(fresh().set); expect(p.seen).toEqual(['thm:ice']); expect(p.ach).toEqual({}); expect(p.resume).toEqual({});
+  });
+  it('a real profile with a ghost survives the check untouched', () => {
+    const p = fresh(); const lv = worlds[0]![3]; const s = new Session(lv); s.push([Board.unpackMoves(lv.sol!)[0]]); p.classic['4x3'] = { ms: 9, msMoves: 3, moves: 3, ghost: { save: s.save() } }; p.levels['7-19'] = { s: 2, m: 30, ms: 1 }; p.daily['2026-12-23'] = { s: 1, m: 3, ms: 4 }; p.best = { score: 5, round: 3, streak: 2, ups: ['gap2'] }; p.known = { hint: 2 }; p.gen = 4; p.seen = ['snd:stone']; const j = JSON.parse(JSON.stringify(p)); expect(migrate(j)).toEqual(j);
+  });
+  it('a second gap is always one more, also on ice and two-sided boards', () => {
+    const gaps = (r: number, ups: string[]) => runBoard(41, r, ups).lv.start.filter((v) => v === 255).length; for (let r = 0; r < 22; r++) expect(gaps(r, ['gap2']), String(r)).toBe(gaps(r, []) + 1);
+  }, 60000);
+  it('sliding to and fro cannot feed the clock for ever, and two freezes add up', () => {
+    const r = new Run(3); r.ups = ['push', 'freeze', 'recharge']; r.begin(runBoard(3, 0, [])); r.time = 20; const bd = r.board, s = bd.initial(), m = bd.moves(s)[0]; for (let i = 0; i < 40; i++) { const n = bd.apply(s, m)!; n.t = i + 1; r.moved(s, [m, m], n); } expect(r.time).toBe(25);
+    r.useTool('freeze'); r.useTool('freeze'); expect(r.frozen).toBe(10);
+  });
+  it('a line that was whole from the start pays nothing', () => {
+    for (let k = 0; k < 60; k++) { const r = new Run(k); r.ups = ['rowsec', 'colsec']; r.round = 1; r.begin(runBoard(k, 1, [])); const bd = r.board; const s = bd.initial(); const was = r.boardState(); const m = Board.unpackMoves(r.lv.sol!)[0]; r.time = 20; r.moved(s, [m], bd.apply(s, m)!); const now = r.boardState(); expect(r.time - 20).toBe(2 * (now.rows.length - was.rows.length + now.cols.length - was.cols.length)); }
+  });
+});

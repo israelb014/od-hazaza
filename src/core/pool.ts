@@ -10,3 +10,5 @@ export function job<T>(j: Body<Job>): Promise<T> {
     ws[k] = w; } } catch { return direct(); }
   return new Promise((res) => { wait.set(id, { k, ok: res as (v: unknown) => void, direct }); ws[k]!.postMessage(full); });
 }
+/** The board was left: a hint still being worked out for it must not hold up the next one. */
+export function dropHints() { let any = false; for (const [i, x] of wait) if (x.k === 0) { any = true; wait.delete(i); x.ok(null); } if (any) { ws[0]?.terminate(); ws[0] = null; } }

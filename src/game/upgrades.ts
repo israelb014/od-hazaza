@@ -6,7 +6,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'lift', name: 'צבת', text: 'פעם בכל לוח שני: מוציאים אריח אחד ונשאר עוד רווח.', icon: 'lift', kind: 'tool' },
   { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 5 שניות.', icon: 'snow', kind: 'tool' },
   { id: 'guide', name: 'מצפן', text: 'פעם בלוח: שלושת המהלכים הבאים משחקים את עצמם.', icon: 'compass', kind: 'tool' },
-  { id: 'recharge', name: 'טעינה כפולה', text: 'כל כלי עובד פעמיים בכל לוח.', icon: 'bolt', kind: 'tool', needs: ['swap', 'lift', 'freeze', 'guide'] },
+  { id: 'recharge', name: 'טעינה כפולה', text: 'כלי שזמין בלוח עובד בו פעמיים.', icon: 'bolt', kind: 'tool', needs: ['swap', 'lift', 'freeze', 'guide'] },
   { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'lift', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
   // time
   { id: 'homesec', name: 'הביתה', text: 'אריח שמגיע לראשונה למקומו נותן 0.7 שנייה.', icon: 'home', kind: 'time', max: 3 },
@@ -19,12 +19,12 @@ export const UPGRADES: Upgrade[] = [
   { id: 'tank', name: 'שעון גדול', text: 'השעון מחזיק 25 שניות יותר, ומתמלא מיד ב-15.', icon: 'tank', kind: 'time', max: 2 },
   { id: 'think', name: 'רגע לחשוב', text: 'השעון מתחיל לרוץ רק במהלך הראשון, עד 6 שניות.', icon: 'eye', kind: 'time', max: 2 },
   { id: 'wind2', name: 'נשמה שנייה', text: 'פעם אחת בריצה: כשהזמן נגמר חוזרות 20 שניות.', icon: 'heart', kind: 'time' },
-  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה שנייה.', icon: 'train', kind: 'time', max: 2 },
+  { id: 'push', name: 'רכבת', text: 'דחיפת שני אריחים או יותר יחד מחזירה שנייה, עד 5 פעמים בלוח.', icon: 'train', kind: 'time', max: 2 },
   { id: 'tempo', name: 'קצב', text: 'חמישה מהלכים מהירים ברצף, והשעון רץ בחצי מהירות כל עוד ממשיכים.', icon: 'wave', kind: 'time' },
   { id: 'interest', name: 'ריבית', text: 'בסוף לוח מתווספים 12 אחוז מהזמן שנשאר.', icon: 'percent', kind: 'time', max: 2 },
   { id: 'sprint', name: 'ספרינט', text: 'סיום לפני זמן היעד נותן 4 שניות.', icon: 'flag', kind: 'time', max: 2 },
   { id: 'last10', name: 'קצה החבל', text: 'ב-10 השניות האחרונות השעון רץ בחצי מהירות.', icon: 'rope', kind: 'time' },
-  { id: 'rewind', name: 'גלגול לאחור', text: 'ביטול מהלך מחזיר גם את הזמן שעבר מאז.', icon: 'undo', kind: 'time' },
+  { id: 'rewind', name: 'גלגול לאחור', text: 'ביטול מהלך מחזיר גם את הזמן שעבר מאז, עד 20 שניות.', icon: 'undo', kind: 'time' },
   // boards
   { id: 'gap2', name: 'רווח שני', text: 'בכל לוח יש עוד משבצת ריקה.', icon: 'gap', kind: 'board' },
   { id: 'joker', name: 'ג׳וקר', text: 'האריח האחרון מתאים לכל מקום.', icon: 'joker', kind: 'board' },
@@ -34,8 +34,8 @@ export const UPGRADES: Upgrade[] = [
   { id: 'magnet', name: 'מגנט', text: 'אריח שהבית הריק שלו צמוד אליו קופץ לשם לבד, פעם אחת לכל אריח.', icon: 'magnet', kind: 'board' },
   { id: 'finish', name: 'נחיתה רכה', text: 'כשנשארו 3 מהלכים לסיום הלוח מסיים את עצמו.', icon: 'check', kind: 'board' },
   // rules
-  { id: 'skates', name: 'מחליקיים', text: 'כל החלקה על קרח עוצרת את השעון לשנייה וחצי. קרח מופיע יותר.', icon: 'skate', kind: 'time', minRound: 3 },
-  { id: 'master', name: 'מפתח מאסטר', text: 'פתיחת מנעול נותנת 4 שניות. מנעולים מופיעים יותר.', icon: 'key', kind: 'time', minRound: 3 },
+  { id: 'skates', name: 'מחליקיים', text: 'החלקה על קרח עוצרת את השעון לשנייה וחצי, עד 6 פעמים בלוח. קרח מופיע יותר.', icon: 'skate', kind: 'time', minRound: 3 },
+  { id: 'master', name: 'מפתח מאסטר', text: 'מנעול שנפתח במפתח נותן 4 שניות. מנעולים מופיעים יותר.', icon: 'key', kind: 'time', minRound: 3 },
   { id: 'fire', name: 'חסין אש', text: 'לפתילים יש 6 מהלכים נוספים, וכיבוי נותן 4 שניות.', icon: 'flame', kind: 'time', minRound: 3 },
   // senses
   { id: 'xray', name: 'עין טובה', text: 'אריח שכבר במקום מקבל מסגרת זהב.', icon: 'ring', kind: 'sense' },

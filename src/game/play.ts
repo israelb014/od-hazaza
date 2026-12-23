@@ -66,7 +66,7 @@ export class Play {
   /** Keeps a known solution in step with the board, so repeated hints are instant. */
   private follow(ms: Move[], beforeKey: string) { const p = this.plan; if (!p || p.key !== beforeKey) return; for (const m of ms) { const x = p.moves[0]; if (!x || x.cell !== m.cell || x.dir !== m.dir || x.dist !== m.dist) { this.plan = null; return; } p.moves = p.moves.slice(1); } p.key = this.key(); }
   /** Plays moves one after the other. */
-  async auto(ms: Move[], gap = 130) { this.busy = true; this.view.cancelDrag(); this.view.enabled = false; for (const m of ms) { if (this.done || this.paused) break; this.move([m]); await new Promise((r) => setTimeout(r, gap)); } this.busy = false; if (!this.done && !this.sess.state.dead) this.view.enabled = true; }
+  async auto(ms: Move[], gap = 130) { this.busy = true; this.view.cancelDrag(); this.view.enabled = false; for (const m of ms) { while (this.paused && !this.done) await new Promise((r) => setTimeout(r, 80)); if (this.done) break; this.move([m]); await new Promise((r) => setTimeout(r, gap)); } this.busy = false; if (!this.done && !this.sess.state.dead) this.view.enabled = true; }
   /** Tools: rewrite the board from its present cells. */
   rebase(cells: Uint8Array, lost: number | null) {
     const lv = this.sess.lv, t = this.sess.state.t, c = cells.slice(); const pieces = lv.pieces; for (let i = 0; i < c.length; i++) if (c[i] < WALL && pieces[c[i] & ID].fuse) c[i] |= FLAG; // a tool puts the fuses out: what was left on them might not be enough any more

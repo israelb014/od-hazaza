@@ -18,7 +18,7 @@ export const levelOpen = (p: Profile, w: number, l: number) => (l === 0 ? worldO
 export const worldOpen = (p: Profile, w: number) => w === 0 || worldDone(p, w - 1) >= 10;
 
 export interface Unlock { id: string; name: string; how: string; test: (p: Profile) => boolean }
-export const THEME_UNLOCKS: Unlock[] = THEMES.map((t, i) => ({ id: t.id, name: t.name, how: i === 0 ? '' : `10 שלבים בעולם ${WORLDS[i].name}, או לוח ${4 + i * 2} ב"עוד אחד"`, test: (p) => i === 0 || worldDone(p, i) >= 10 || p.best.round >= 4 + i * 2 }));
+export const THEME_UNLOCKS: Unlock[] = THEMES.map((t, i) => ({ id: t.id, name: t.name, how: i === 0 ? '' : `10 שלבים בעולם ${WORLDS[i].name}, או ${4 + i * 2} לוחות בריצה אחת`, test: (p) => i === 0 || worldDone(p, i) >= 10 || p.best.round >= 4 + i * 2 }));
 export const SOUND_UNLOCKS: (Unlock & { mat: string })[] = [['auto', 'לפי החומר', 0], ['wood', 'עץ', 0], ['stone', 'אבן', 100], ['ceramic', 'קרמיקה', 250], ['metal', 'פלדה', 500], ['glass', 'זכוכית', 1000], ['bronze', 'פעמון ברונזה', 2000], ['ice', 'קרח', 4000]].map(([id, name, n]) => ({ id: id as string, mat: id as string, name: name as string, how: n ? `${n} מהלכים` : '', test: (p: Profile) => p.st.moves >= (n as number) }));
 
 export interface Ach { id: string; name: string; text: string; icon: string; goal: number; at: (p: Profile) => number }
@@ -29,7 +29,7 @@ export const ACHIEVEMENTS: Ach[] = [
   ...WORLDS.map((w, i) => A(`world${i}`, `סוף עולם ${w.name}`, `פותרים את שלב המאסטר של ${w.name}`, w.icon, 1, (p) => (p.levels[`${i}-19`] ? 1 : 0))),
   A('stars60', 'עולם מושלם', '60 כוכבים בעולם אחד', 'star', 60, (p) => Math.max(...WORLDS.map((_, i) => worldStars(p, i)))), A('stars150', 'שמיים', '150 כוכבים', 'star', 150, allStars), A('stars300', 'גלקסיה', '300 כוכבים', 'star', 300, allStars), A('stars480', 'כל הכוכבים', '480 כוכבים', 'star', 480, allStars),
   A('three', 'בדיוק מושלם', '3 כוכבים ב-10 שלבים', 'star', 10, (p) => p.st.three),
-  A('run5', 'חמישה לוחות', 'מגיעים ללוח 5 ב"עוד אחד"', 'play', 5, (p) => p.best.round), A('run10', 'עשרה לוחות', 'מגיעים ללוח 10 ב"עוד אחד"', 'play', 10, (p) => p.best.round), A('run20', 'אי אפשר להפסיק', 'מגיעים ללוח 20 ב"עוד אחד"', 'play', 20, (p) => p.best.round), A('run30', 'שלושים', 'מגיעים ללוח 30 ב"עוד אחד"', 'play', 30, (p) => p.best.round),
+  A('run5', 'חמישה לוחות', 'פותרים 5 לוחות בריצה אחת', 'play', 5, (p) => p.best.round), A('run10', 'עשרה לוחות', 'פותרים 10 לוחות בריצה אחת', 'play', 10, (p) => p.best.round), A('run20', 'אי אפשר להפסיק', 'פותרים 20 לוחות בריצה אחת', 'play', 20, (p) => p.best.round), A('run30', 'שלושים', 'פותרים 30 לוחות בריצה אחת', 'play', 30, (p) => p.best.round),
   A('score10k', 'חמש ספרות', '10,000 נקודות בריצה', 'trophy', 10000, (p) => p.best.score), A('streak5', 'רצף נקי', '5 לוחות נקיים ברצף', 'chain', 5, (p) => p.best.streak), A('streak10', 'יד של מנתח', '10 לוחות נקיים ברצף', 'chain', 10, (p) => p.best.streak),
   A('ups20', 'אספן', '20 שדרוגים שונים', 'cards', 20, (p) => Object.keys(p.upsUsed).length), A('upsall', 'ארגז כלים מלא', 'כל 40 השדרוגים', 'cards', 40, (p) => Object.keys(p.upsUsed).length),
   A('daily1', 'הלוח של היום', 'אתגר יומי אחד', 'calendar', 1, (p) => Object.keys(p.daily).length), A('daily10', 'עשרה ימים', '10 אתגרים יומיים, מתי שבא לך', 'calendar', 10, (p) => Object.keys(p.daily).length),

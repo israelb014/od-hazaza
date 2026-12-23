@@ -1,4 +1,4 @@
-import type { SessionSave } from '../core/session';
+import { Session, type SessionSave } from '../core/session';
 import type { RunSave } from './run';
 export interface LevelRec { s: number; m: number; ms: number }
 export interface ClassicRec { ms: number; msMoves: number; moves: number; ghost?: { save: SessionSave } }
@@ -18,19 +18,28 @@ export const fresh = (): Profile => ({
   st: { moves: 0, solved: 0, ms: 0, runs: 0, undos: 0, hints: 0, tiles: 0, flips: 0, glides: 0, locks: 0, quench: 0, gates: 0, burnt: 0, clean: 0, pushes: 0, calm: 0, races: 0, bestStreak: 0, three: 0 },
   set: { sfx: true, music: true, sfxVol: 0.9, musicVol: 0.6, haptics: true, reduced: false, cb: false, quality: 'auto', theme: 'walnut', pic: 'pomegranate', song: -1, sound: 'auto' }, resume: {},
 });
+type Rec = Record<string, unknown>;
+const obj = (x: unknown): Rec => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Rec) : {});
+const word = (x: unknown): x is string => typeof x === 'string' && /^[\w:-]{1,40}$/.test(x);
+const nums = (x: unknown): Record<string, number> => Object.fromEntries(Object.entries(obj(x)).filter(([k, v]) => word(k) && Number.isFinite(v))) as Record<string, number>;
+/** Keeps the fields of the right kind, takes the rest from the default. */
+const like = <T extends object>(d: T, x: unknown): T => { const o = obj(x), out = { ...d } as Rec; for (const k in d) { const v = o[k], t = typeof (d as Rec)[k]; if (typeof v === t && (t !== 'number' || Number.isFinite(v)) && (t !== 'string' || word(v))) out[k] = v; } return out as T; };
+const recs = (x: unknown): Record<string, LevelRec> => { const out: Record<string, LevelRec> = {}; for (const [k, v] of Object.entries(obj(x))) { const r = nums(v); if (word(k) && r.s >= 1 && Number.isFinite(r.m)) out[k] = { s: Math.min(3, Math.floor(r.s)), m: r.m, ms: r.ms || 0 }; } return out; };
+const classics = (x: unknown): Record<string, ClassicRec> => { const out: Record<string, ClassicRec> = {}; for (const [k, v] of Object.entries(obj(x))) { const r = nums(v); if (!word(k) || !Number.isFinite(r.ms) || !Number.isFinite(r.moves)) continue; const g = obj(obj(v).ghost).save as SessionSave | undefined; let ok = false; try { ok = !!g && Session.restore(g).board.n > 0; } catch { /* a ghost that cannot run is left out */ } out[k] = { ms: r.ms, msMoves: r.msMoves ?? r.moves, moves: r.moves, ...(ok ? { ghost: { save: g! } } : {}) }; } return out; };
 /** Any older or partial save is merged onto today's shape: nothing the player earned is dropped. */
 export function migrate(x: unknown): Profile {
   const f = fresh(); if (!x || typeof x !== 'object') return f; const o = x as Partial<Profile>;
-  return { ...f, ...o, v: 1, best: { ...f.best, ...o.best }, st: { ...f.st, ...o.st }, set: { ...f.set, ...o.set }, levels: { ...o.levels }, classic: { ...o.classic }, daily: { ...o.daily }, ach: { ...o.ach }, upsUsed: { ...o.upsUsed }, known: { ...o.known }, resume: { ...o.resume }, seen: [...(o.seen || [])] };
+  const ups = o.best?.ups; const set = like(f.set, o.set); if (!['auto', 'low', 'mid', 'high'].includes(set.quality)) set.quality = 'auto';
+  return { v: 1, best: { ...like(f.best, o.best), ...(Array.isArray(ups) ? { ups: ups.filter(word) } : {}) }, st: like(f.st, o.st), set, levels: recs(o.levels), classic: classics(o.classic), daily: recs(o.daily), ach: nums(o.ach), upsUsed: nums(o.upsUsed), known: nums(o.known), resume: { ...obj(o.resume) }, seen: Array.isArray(o.seen) ? o.seen.filter(word) : [], ...(Number.isFinite(o.gen) ? { gen: o.gen } : {}), ...(word(o.active) ? { active: o.active } : {}) };
 }
 export let P: Profile = fresh();
-export function load() { try { P = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { try { P = migrate(JSON.parse(localStorage.getItem(KEY + '.bak') || 'null')); } catch { P = fresh(); } } if (!localStorage.getItem(KEY) && matchMedia('(prefers-reduced-motion: reduce)').matches) P.set.reduced = true; }
+export function load() { let first = false; try { first = !localStorage.getItem(KEY); P = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { try { P = migrate(JSON.parse(localStorage.getItem(KEY + '.bak') || 'null')); } catch { P = fresh(); } } if (first && matchMedia('(prefers-reduced-motion: reduce)').matches) P.set.reduced = true; }
 let timer = 0;
 export function saveNow() { clearTimeout(timer); timer = 0; try { const s = JSON.stringify(P); const old = localStorage.getItem(KEY); if (old && Math.random() < 0.05) localStorage.setItem(KEY + '.bak', old); localStorage.setItem(KEY, s); window.desktop?.saved?.(); } catch { /* storage full or blocked: keep playing */ } }
 export function save() { if (!timer) timer = window.setTimeout(saveNow, 250); }
 export function exportCode(): string { const { resume, ...rest } = P; void resume; return 'ODH1.' + btoa(unescape(encodeURIComponent(JSON.stringify(rest)))); }
 export function importCode(s: string): boolean {
-  try { const t = s.replace(/\s+/g, ''); if (!t.startsWith('ODH1.')) return false; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(5))))); if (!o || typeof o.levels !== 'object') return false; P = migrate(o); P.gen = Date.now(); saveNow(); return true; } catch { return false; }
+  try { const t = s.replace(/\s+/g, ''); if (!t.startsWith('ODH1.')) return false; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(5))))); if (!o || typeof o.levels !== 'object') return false; P = migrate({ ...o, resume: {}, active: undefined }); P.gen = Date.now(); saveNow(); return true; } catch { return false; }
 }
 export function wipe() { const s = P.set; const f = fresh(); P = f; P.set = { ...s, theme: f.set.theme, pic: f.set.pic, song: f.set.song, sound: f.set.sound }; P.gen = Date.now(); saveNow(); }
 const top = (a: Record<string, number>, b: Record<string, number>) => { for (const k in b) if (typeof b[k] === 'number') a[k] = Math.max(a[k] || 0, b[k]); };
