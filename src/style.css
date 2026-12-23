@@ -172,3 +172,7 @@ textarea{width:100%;height:120px;border-radius:12px;border:0;background:rgba(0,0
 @media (min-aspect-ratio:6/5) and (max-height:480px){.tip{font-size:15px;gap:14px;inset-inline:76px;justify-content:center;width:auto;margin:0;max-width:none;flex-wrap:wrap}}
 /* tablets held upright */
 @media (max-aspect-ratio:1199/1000) and (min-width:700px) and (min-height:800px){.key{width:74px;height:74px}.key small{font-size:19px;bottom:-29px}.hud.b{gap:52px;bottom:calc(var(--sb) + 50px)}.tip{bottom:calc(var(--sb) + 176px);font-size:26px}.hud.a .mid h2{font-size:36px}.hud .rule{font-size:20px}.lims{font-size:25px;gap:20px}.stars .i{width:23px;height:23px}.count .n{font-size:58px}.count .l{font-size:19px}.runtop .rd{font-size:29px}.runtop .rd small{font-size:20px}.chip{font-size:20px}.res{font-size:24px}.card h3{font-size:31px}.card p{font-size:21px}.btn{min-height:66px;font-size:24px}.btn.main{min-height:80px;font-size:33px}.line .tx b{font-size:24px}.line .tx span{font-size:18px}.foot{font-size:20px}.fin .facts{font-size:20px}.fin .near{font-size:23px}#toast{font-size:22px}}
+.veil:has(.fin){background:radial-gradient(circle at 50% 45%,rgba(5,3,2,.9),rgba(5,3,2,.97))}
+.card p,.line .tx span,.panel p,.tip,.res,#toast{text-wrap:balance}
+.fin .chips{max-width:380px;margin:auto}.fin .chip{background:#ffffff14;padding:6px 8px}
+@media (max-aspect-ratio:1199/1000) and (max-height:620px){body:has(.fin) #toast{inset:auto 0 6px 0;padding:6px 14px;font-size:14px}.fin{padding-bottom:24px}}
