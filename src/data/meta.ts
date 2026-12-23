@@ -2,7 +2,7 @@ import type { Profile } from '../game/save';
 import { THEMES } from './themes';
 export const WORLDS = [
   { name: 'מספרים', theme: 'walnut', icon: 'grid', rule: 'מסדרים את האריחים לפי הסדר' },
-  { name: 'תמונה', theme: 'ceramic', icon: 'leaf', rule: 'מרכיבים את הציור' },
+  { name: 'תמונה', theme: 'ceramic', icon: 'picture', rule: 'מרכיבים את הציור' },
   { name: 'קרח', theme: 'ice', icon: 'snow', rule: 'אריח קפוא מחליק עד שנתקע' },
   { name: 'מסילות', theme: 'rails', icon: 'path', rule: 'מחברים מסילה מהכדור אל הטבעת' },
   { name: 'מנעולים', theme: 'locks', icon: 'key', rule: 'מפתח שנוגע במנעול פותח אותו' },

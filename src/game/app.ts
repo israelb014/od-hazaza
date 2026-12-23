@@ -97,7 +97,7 @@ export class App {
     const it: TrayItem[] = [
       { id: 'run', title: 'עוד אחד', sub: run ? `ממשיכים מסיבוב ${run.run.round + 1}` : best ? `השיא: סיבוב ${best}` : 'לוחות מהירים', icon: 'play', x: w ? 2 : 1, y: 0, w: 2, h: 2, first: true },
       { id: 'journey', title: 'מסע', sub: allStars(P) ? `${WORLDS[wNow].name}, ${allStars(P)} כוכבים` : "160 שלבים", icon: 'path', x: w ? 0 : 1, y: w ? 0 : 2, w: 2, h: 1 },
-      { id: 'daily', title: 'יומי', sub: dd ? 'נפתר' : DAILY_NAMES[dailyKind(day)], icon: dd ? 'check' : 'calendar', x: w ? 1 : 0, y: w ? 1 : 0, w: 1, h: 1 }, { id: 'classic', title: 'קלאסי', icon: 'grid', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'daily', title: 'יומי', sub: dd ? 'נפתר' : DAILY_NAMES[dailyKind(day)], icon: dd ? 'check' : 'calendar', x: w ? 1 : 0, y: w ? 1 : 0, w: 1, h: 1 }, { id: 'classic', title: 'קלאסי', icon: 'clock', x: 0, y: 1, w: 1, h: 1 },
       { id: 'calm', title: 'רגוע', icon: 'leaf', x: w ? 3 : 0, y: 2, w: 1, h: 1 }, { id: 'box', title: 'אוסף', icon: 'trophy', x: w ? 2 : 2, y: w ? 2 : 3, w: 1, h: 1 }, { id: 'set', title: 'הגדרות', icon: 'gear', x: 1, y: w ? 2 : 3, w: 1, h: 1 },
     ];
     this.pad = w ? { l: 20, r: 20, t: 20, b: 20 } : { l: 14, r: 14, t: 14, b: 40 };
@@ -113,7 +113,7 @@ export class App {
 
   worlds() {
     this.clear(); P.active = undefined; this.redraw = () => this.worlds(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const back = () => this.home(); const e = this.push('', back); const h = this.head('מסע', back, `<span class="num">${allStars(P)}</span>${icon('star')}`); h.dataset.inset = 't'; e.append(h); const w = wide(); let first = 0; for (let i = 0; i < 8; i++) if (worldReady(i) && worldOpen(P, i)) first = i;
-    const it: TrayItem[] = WORLDS.map((d, i) => { const open = worldReady(i) && worldOpen(P, i); return { id: String(i), title: d.name, sub: !worldReady(i) ? 'בגרסה הבאה' : open ? `${worldStars(P, i)} מתוך 60` : worldOpen(P, i - 1) ? `עוד ${10 - worldDone(P, i - 1)} ב${WORLDS[i - 1].name}` : '', icon: open ? d.icon : 'lock', x: w ? i % 4 : i % 2, y: w ? Math.floor(i / 4) : Math.floor(i / 2), w: 1, h: 1, theme: themeById(d.theme), off: !open, first: i === first }; });
+    const it: TrayItem[] = WORLDS.map((d, i) => { const open = worldReady(i) && worldOpen(P, i); return { id: String(i), title: d.name, sub: !worldReady(i) ? 'בגרסה הבאה' : open ? `${worldStars(P, i)} מתוך 60` : worldOpen(P, i - 1) ? `עוד ${10 - worldDone(P, i - 1)} ב${WORLDS[i - 1].name}` : '', ...(open && worldReady(i) ? { score: `${worldStars(P, i)}/60` } : {}), icon: open ? d.icon : 'lock', x: w ? i % 4 : i % 2, y: w ? Math.floor(i / 4) : Math.floor(i / 2), w: 1, h: 1, theme: themeById(d.theme), off: !open, first: i === first }; });
     this.pad = { l: 18, r: 18, t: 14, b: 22 }; this.menu = new TrayMenu(this.stage, t, w ? 4 : 2, w ? 2 : 4, it, e, (id) => { audio.ui('open'); this.world(+id); }); this.insets(); this.focusFirst();
   }
   world(w: number) {

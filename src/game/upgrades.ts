@@ -7,7 +7,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 5 שניות.', icon: 'snow', kind: 'tool' },
   { id: 'guide', name: 'מצפן', text: 'פעם בלוח: שלושת המהלכים הבאים משחקים את עצמם.', icon: 'compass', kind: 'tool' },
   { id: 'recharge', name: 'טעינה כפולה', text: 'כל כלי עובד פעמיים בכל לוח.', icon: 'bolt', kind: 'tool', needs: ['swap', 'lift', 'freeze', 'guide'] },
-  { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'gear', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
+  { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'lift', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
   // time
   { id: 'homesec', name: 'הביתה', text: 'אריח שמגיע לראשונה למקומו נותן 0.7 שנייה.', icon: 'home', kind: 'time', max: 3 },
   { id: 'rowsec', name: 'שורה שלמה', text: 'השלמת שורה בפעם הראשונה בלוח נותנת 2 שניות.', icon: 'row', kind: 'time', max: 2 },
