@@ -274,7 +274,7 @@ export class BoardView {
   setState(s: State, snap = false) {
     const free = new Map<string, Tile[]>();
     const by = new Map(this.tiles.map((t) => [t.id, t]));
-    this.drag = null; if (this.ball) { this.ball.mesh.position.copy(this.ball.home); this.ball.t = -1; }
+    this.drag = null; this.clearLast(); if (this.ball) { this.ball.mesh.position.copy(this.ball.home); this.ball.t = -1; }
     for (let c = 0; c < this.board.n; c++) if (s.c[c] < WALL) {
       const t = by.get(s.c[c] & ID)!; const moved = t.cell !== c;
       t.cell = c; t.held = false; t.hx = t.hz = t.hox = t.hoz = 0;
@@ -447,8 +447,19 @@ export class BoardView {
   }
   clearHint() { if (this.hint) { this.root.remove(this.hint.mesh); this.hint.mesh.geometry.dispose(); (this.hint.mesh.material as THREE.Material).dispose(); this.hint = null; } }
 
+  /** A finished picture gets the piece that was left out of the box: it drops into the last gap. */
+  private lastBits: { mesh: THREE.Mesh; mat: SurfMat; cell: number; in: boolean }[] = [];
+  private addLast() {
+    if (!this.opts.pic || this.lastBits.length) return; const plain = Math.max(0, this.lv.pieces.findIndex((p) => !p.ice && !p.fuse && !p.flip && !p.lock && !p.bolt));
+    for (let c = 0; c < this.board.n; c++) if (this.state.c[c] === EMPTY) { const mat = this.tileMaterial(plain); mat.u.uOff.value.set(this.cx(c), this.cz(c)); const mesh = new THREE.Mesh(tileGeo(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.root.add(mesh); this.lastBits.push({ mesh, mat, cell: c, in: false }); }
+  }
+  private dropLast(t: number) {
+    this.lastBits.forEach((b, i) => { const k = clamp01((t - 0.12 - i * 0.1) / 0.3); b.mesh.visible = k > 0; b.mesh.position.set(this.cx(b.cell), TH / 2 + 0.004 + 1.5 * (1 - k * k), this.cz(b.cell)); if (k >= 1 && !b.in) { b.in = true; const n = this.tiles.find((x) => !this.lv.pieces[x.id].ice) || this.tiles[0]; this.ev.onLand('hit', 0.9, n.v, b.cell); if (!this.stage.reduced) this.stage.kick.y -= 0.8; } });
+  }
+  private clearLast() { for (const b of this.lastBits) { this.root.remove(b.mesh); b.mat.dispose(); } this.lastBits = []; }
+
   celebrate(): Promise<void> {
-    this.clearHint(); this.showCursor(false);
+    this.clearHint(); this.showCursor(false); this.addLast(); if (this.stage.reduced) this.dropLast(9);
     return new Promise((res) => {
       this.wave = 0; this.waveDone = res;
       if (this.ball && this.lv.tracks) {
@@ -465,7 +476,7 @@ export class BoardView {
   }
   /** How many waves the celebration has: more than one closes a world. */
   grand = 1;
-  skipCelebration() { if (this.waveDone) { this.grand = 1; const f = this.waveDone; this.waveDone = null; this.wave = -1; if (this.ball && this.ball.t >= 0 && this.ball.path.length) { this.ball.mesh.position.copy(this.ball.path[this.ball.path.length - 1]); this.ball.t = -1; } for (const t of this.tiles) t.hop = 0; f(); } }
+  skipCelebration() { if (this.waveDone) { this.grand = 1; this.dropLast(9); this.stage.invalidate(true); const f = this.waveDone; this.waveDone = null; this.wave = -1; if (this.ball && this.ball.t >= 0 && this.ball.path.length) { this.ball.mesh.position.copy(this.ball.path[this.ball.path.length - 1]); this.ball.t = -1; } for (const t of this.tiles) t.hop = 0; f(); } }
   burst(n = 90) {
     const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) { p.setXYZ(i, (Math.random() - 0.5) * this.w, 0.35, (Math.random() - 0.5) * this.h); this.dustV[i * 3] = (Math.random() - 0.5) * 1.6; this.dustV[i * 3 + 1] = 1.2 + Math.random() * 2.8; this.dustV[i * 3 + 2] = (Math.random() - 0.5) * 1.6; }
@@ -490,7 +501,7 @@ export class BoardView {
     this.ev.onSlide(this.slideSmooth);
     if (this.slideSmooth > 0.01) live = true;
     if (this.wave >= 0) {
-      live = true; this.wave += dt * (reduced ? 2.5 : 1);
+      live = true; this.wave += dt * (reduced ? 2.5 : 1); if (this.lastBits.some((b) => !b.in)) this.dropLast(this.wave);
       const end = this.ball && this.ball.t >= 0 ? 1.75 : 1.05;
       for (const t of this.tiles) { const k = (this.wave - (this.cx(t.cell) + this.cz(t.cell) + (this.w + this.h) / 2) * 0.055) / 0.42; t.hop = k > 0 && k < 1 && !reduced ? Math.sin(k * Math.PI) * 0.16 : 0; if (k > 0 && k < 1) t.glow = Math.max(t.glow, Math.sin(k * Math.PI) * 1.5); }
       move = true;
