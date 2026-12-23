@@ -22,7 +22,7 @@ import { icon } from '../ui/icons';
 
 const LV = LEVELS as unknown as (Level[] | null)[];
 const worldReady = (w: number) => !!LV[w];
-const wide = () => innerWidth >= innerHeight;
+const wide = () => innerWidth * 5 >= innerHeight * 6; // the same border as in style.css
 interface Layer { el: HTMLElement; back?: () => void; act?: (a: Act) => boolean }
 const heb = (n: number) => n.toLocaleString('en-US');
 
