@@ -158,9 +158,9 @@ export class BoardView {
     let kind = t.tile, o = { tint: t.tileTint, rough: t.tileRough, metal: t.metal, clearcoat: t.coat, bump: t.bump };
     let inlayColor: THREE.ColorRepresentation = t.inlay, inlayMetal = t.inlayMetal, inlayRough = t.inlayRough;
     if (p.ice) { kind = 'ice'; o = { tint: 0xffffff, rough: 1, metal: 0, clearcoat: 1, bump: 1.4 }; inlayColor = 0x0c3a58; inlayMetal = 0; inlayRough = 0.2; }
-    else if (p.fuse) { kind = 'basalt'; o = { tint: 0x9a8a84, rough: 1, metal: 0, clearcoat: 0, bump: 1.4 }; inlayColor = 0xf3c9a0; }
+    else if (p.fuse) { kind = 'basalt'; o = { tint: 0x9a8a84, rough: 1, metal: 0, clearcoat: 0, bump: 1.4 }; inlayColor = 0xf3c9a0; inlayMetal = 0.2; inlayRough = 0.45; }
     else if (p.flip) { kind = 'marble'; o = { tint: 0xffffff, rough: 1, metal: 0, clearcoat: 0.8, bump: 0.4 }; inlayColor = 0xc08c3c; inlayMetal = 1; }
-    else if (p.lock && t.id !== 'locks') { kind = 'bronze'; o = { tint: 0xffffff, rough: 1, metal: 0.85, clearcoat: 0, bump: 1.2 }; inlayColor = 0xf6d9a0; inlayMetal = 1; }
+    else if (p.lock && t.id !== 'locks') { kind = 'bronze'; o = { tint: 0xffffff, rough: 1, metal: 0.85, clearcoat: 0, bump: 1.2 }; inlayColor = 0xfbe9ba; inlayMetal = 0.25; inlayRough = 0.4; }
     else if (p.bolt) { kind = 'steel'; o = { tint: 0x6a6f76, rough: 1.2, metal: 1, clearcoat: 0, bump: 0.6 }; inlayColor = 0xd8dde2; }
     const m = surfaceMaterial({ maps: this.maps(kind), scale: 5, inlay: this.atlas.tex, inlayColor, inlayMetal, inlayRough, pic: pic ? this.picTex() : null, clip: gate, twoTone: !!p.flip, clearRough: 0.1, ...o });
     if (pic) { m.u.uPicRect.value.set(-this.w / 2, -this.h / 2, this.w, this.h); m.clearcoat = 1; }
@@ -195,17 +195,19 @@ export class BoardView {
   private swapFaces(t: Tile) { const u = t.mat.u; const a = u.uRect.value.clone(); u.uRect.value.copy(u.uRect2.value); u.uRect2.value.copy(a); u.uDark.value *= -1; }
   private addBands(t: Tile) {
     const g = new THREE.Group(); const m = surfaceMaterial({ maps: this.maps('steel'), scale: 5, metal: 1, tint: 0x8d9299, rough: 1.1 }); this.disposables.push(m);
-    const bg = slabGeometry(1.16, 0.12, 0.05, 0.03, 0.015); this.disposables.push(bg);
-    for (const r of [Math.PI / 4, -Math.PI / 4]) { const b = new THREE.Mesh(bg, m); b.rotation.y = r; b.position.y = TH / 2 + 0.018 + (r > 0 ? 0.008 : 0); b.castShadow = true; g.add(b); }
-    const pg = new THREE.CylinderGeometry(0.17, 0.185, 0.09, 40); const pm = new THREE.MeshPhysicalMaterial({ color: 0xd8a24e, metalness: 1, roughness: 0.3 }); const pl = new THREE.Mesh(pg, pm); pl.position.y = TH / 2 + 0.05; pl.castShadow = true; g.add(pl);
-    const kg = new THREE.ShapeGeometry(keyhole()); kg.rotateX(-Math.PI / 2); const km = new THREE.MeshBasicMaterial({ color: 0x0a0705 }); const k = new THREE.Mesh(kg, km); k.position.y = TH / 2 + 0.097; g.add(k);
+    const z = 0.27, bg = slabGeometry(0.95, 0.15, 0.06, 0.035, 0.018); const bar = new THREE.Mesh(bg, m); bar.position.set(0, TH / 2 + 0.02, z); bar.castShadow = true; g.add(bar);
+    const pm = new THREE.MeshPhysicalMaterial({ color: 0xd8a24e, metalness: 1, roughness: 0.3 });
+    const rg = new THREE.SphereGeometry(0.034, 20, 10, 0, 7, 0, Math.PI / 2); for (const x of [-0.37, 0.37]) { const r = new THREE.Mesh(rg, pm); r.position.set(x, TH / 2 + 0.048, z); g.add(r); }
+    const pg = new THREE.CylinderGeometry(0.135, 0.148, 0.09, 40); const pl = new THREE.Mesh(pg, pm); pl.position.set(0, TH / 2 + 0.05, z); pl.castShadow = true; g.add(pl);
+    const kg = new THREE.ShapeGeometry(keyhole()); kg.rotateX(-Math.PI / 2); const km = new THREE.MeshBasicMaterial({ color: 0x0a0705 }); const k = new THREE.Mesh(kg, km); k.scale.setScalar(0.82); k.position.set(0, TH / 2 + 0.097, z); g.add(k);
+    this.disposables.push(bg, rg);
     this.disposables.push(pg, pm, kg, km);
     t.mesh.add(g); t.bands = g;
   }
   private addFuse(t: Tile) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 160; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const pg = new THREE.CircleGeometry(0.185, 40); pg.rotateX(-Math.PI / 2); const pm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true });
-    const m = new THREE.Mesh(pg, pm); m.position.set(0.255, TH / 2 + 0.012, -0.255); t.mesh.add(m);
+    const pg = new THREE.CircleGeometry(0.175, 40); pg.rotateX(-Math.PI / 2); const pm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true });
+    const m = new THREE.Mesh(pg, pm); m.position.set(0.275, TH / 2 + 0.012, -0.275); t.mesh.add(m);
     t.fuse = { mesh: m, g: cv.getContext('2d')!, tex, n: -1, out: 0 }; this.disposables.push(tex, pg, pm);
   }
   private drawFuse(t: Tile, n: number, max: number, out: boolean) {

@@ -66,9 +66,9 @@ export class TrayMenu {
       return;
     }
     g.direction = 'rtl'; const big = d.w * d.h >= 4;
-    if (big) { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.27, u * 0.26, 1.7); text(d.title, w / 2, h * 0.58, u * 0.25, w * 0.86); if (d.sub) text(d.sub, w / 2, h * 0.79, u * 0.098, w * 0.86, 800); }
-    else if (d.w > d.h) { if (d.icon) strokeIcon(g, d.icon, w * 0.82, h * 0.5, h * 0.4, 1.8); text(d.title, w * 0.40, h * (d.sub ? 0.40 : 0.53), h * 0.36, w * 0.6); if (d.sub) text(d.sub, w * 0.41, h * 0.73, h * 0.19, w * 0.68, 800); }
-    else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * (d.sub ? 0.28 : 0.35), u * (d.sub ? 0.32 : 0.38), 1.9); text(d.title, w / 2, h * (d.sub ? 0.60 : 0.75), u * 0.25, w * 0.88); if (d.sub) text(d.sub, w / 2, h * 0.83, u * 0.15, w * 0.88, 800); }
+    if (big) { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.27, u * 0.26, 1.7); text(d.title, w / 2, h * 0.58, u * 0.25, w * 0.86); if (d.sub) text(d.sub, w / 2, h * 0.79, u * 0.125, w * 0.9, 800); }
+    else if (d.w > d.h) { if (d.icon) strokeIcon(g, d.icon, w * 0.83, h * 0.5, h * 0.4, 1.8); text(d.title, w * 0.40, h * (d.sub ? 0.40 : 0.53), h * 0.36, w * 0.6); if (d.sub) text(d.sub, w * 0.39, h * 0.74, h * 0.23, w * 0.65, 800); }
+    else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * (d.sub ? 0.28 : 0.35), u * (d.sub ? 0.32 : 0.38), 1.9); text(d.title, w / 2, h * (d.sub ? 0.60 : 0.75), u * 0.25, w * 0.88); if (d.sub) text(d.sub, w / 2, h * 0.84, u * 0.18, w * 0.9, 800); }
     if (d.badge) { g.beginPath(); g.arc(w * 0.87, h * 0.13, u * 0.05, 0, 7); g.fill(); }
   }
   private tick = (dt: number) => {

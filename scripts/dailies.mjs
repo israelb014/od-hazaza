@@ -1,0 +1,6 @@
+// Photographs one daily board of every kind, plus the larger classic boards and the clear-marking mode. node scripts/dailies.mjs prefix W H dpr
+import { open } from './lib.mjs'; import { launch } from './browser.mjs';
+const [, , pre = 'shots/d', W = '390', H = '844', D = '2'] = process.argv; const browser = await launch(); const seen = new Set(); const o = { browser, w: +W, h: +H, dpr: +D };
+const { p } = await open(o); for (let d = 1; d < 60 && seen.size < 8; d++) { await p.clock.setSystemTime(new Date(2027, 0, d, 12)); await p.evaluate(() => __oh.app.daily()); await p.waitForTimeout(1300); const k = await p.evaluate(() => document.querySelector('.hud .rule')?.textContent + ''); const n = k.split(', ')[1]; if (!n || seen.has(n)) continue; seen.add(n); await p.screenshot({ path: `${pre}-day-${seen.size}.png` }); console.log(seen.size, k); }
+for (const [w, h] of [[4, 4], [5, 4]]) { await p.evaluate(([w, h]) => __oh.app.classic(w, h, false), [w, h]); await p.waitForTimeout(1200); await p.screenshot({ path: `${pre}-c${w}${h}.png` }); }
+const s = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('od-hazaza')); return s.set; }); console.log(JSON.stringify(s)); console.log('errors', p.errors.length); await browser.close();

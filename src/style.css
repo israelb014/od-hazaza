@@ -165,3 +165,8 @@ textarea{width:100%;height:120px;border-radius:12px;border:0;background:rgba(0,0
 @media (orientation:portrait){body:has(.sheet) #toast,body:has(.fin) #toast{inset:calc(var(--st) + 8px) 0 auto 0;padding:9px 18px;font-size:16px;border-radius:12px}}
 @media (orientation:portrait) and (max-height:700px){#toast{padding:9px 16px;font-size:15px}}
 @media (orientation:landscape) and (max-height:480px){#toast{padding:8px 16px;font-size:15px;border-radius:12px;inset:calc(var(--st) + 8px) auto auto calc(var(--sl) + 12px)}}
+.key.wait{animation:ask .7s ease-in-out infinite alternate}@keyframes ask{to{box-shadow:0 0 0 3px var(--acc),0 0 22px var(--acc)}}
+.tip{position:absolute;inset:auto 0 calc(var(--sb) + 136px) 0;margin:auto;width:max-content;max-width:calc(100% - 32px);text-align:center;font:700 19px/1.4 var(--sans);color:var(--ink);text-shadow:0 2px 6px #000}
+@media (orientation:landscape){.tip{inset:calc(var(--st) + 12px) 0 auto 0;display:flex;gap:26px;font-size:18px}}
+@media (min-width:1600px){.tip{font-size:28px}}
+@media (orientation:landscape) and (max-height:480px){.tip{font-size:15px;gap:14px;inset-inline:76px;justify-content:center;width:auto;margin:0;max-width:none;flex-wrap:wrap}}

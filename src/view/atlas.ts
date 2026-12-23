@@ -14,11 +14,11 @@ export async function loadFonts() {
 type G = CanvasRenderingContext2D;
 export interface Face { draw: (g: G, s: number) => void }
 
-function num(g: G, t: string, s: number, y = 0.5, size = 0.66) {
+function num(g: G, t: string, s: number, y = 0.5, size = 0.66, x = 0.5) {
   g.font = `900 ${s * (t.length > 1 ? size * 0.86 : size)}px ${FACE_FONT}`;
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'ltr';
   const m = g.measureText(t);
-  g.fillText(t, s / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, s * y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  g.fillText(t, s * x + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, s * y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
 }
 function keyIcon(g: G, x: number, y: number, r: number) {
   g.save(); g.translate(x, y); g.lineWidth = r * 0.42;
@@ -26,9 +26,9 @@ function keyIcon(g: G, x: number, y: number, r: number) {
   g.fillRect(-r * 0.45, -r * 0.2, r * 2.4, r * 0.4); g.fillRect(r * 1.05, 0, r * 0.34, r * 0.8); g.fillRect(r * 1.6, 0, r * 0.35, r * 0.62);
   g.restore();
 }
-function turnIcon(g: G, s: number, lw = 0.05) {
+function turnIcon(g: G, s: number, lw = 0.05, r = 0.19) {
   g.save(); g.translate(s / 2, s / 2); g.lineWidth = s * lw; g.lineCap = 'round';
-  for (const k of [0, Math.PI]) { g.save(); g.rotate(k); g.beginPath(); g.arc(0, 0, s * 0.19, -2.7, -0.55); g.stroke(); g.translate(s * 0.19 * Math.cos(-0.45), s * 0.19 * Math.sin(-0.45)); g.rotate(1.15); g.beginPath(); g.moveTo(s * 0.075, 0); g.lineTo(-s * 0.05, -s * 0.085); g.lineTo(-s * 0.05, s * 0.085); g.closePath(); g.fill(); g.restore(); }
+  for (const k of [0, Math.PI]) { g.save(); g.rotate(k); g.beginPath(); g.arc(0, 0, s * r, -2.7, -0.55); g.stroke(); g.translate(s * r * Math.cos(-0.45), s * r * Math.sin(-0.45)); g.rotate(1.15); g.beginPath(); g.moveTo(s * 0.075, 0); g.lineTo(-s * 0.05, -s * 0.085); g.lineTo(-s * 0.05, s * 0.085); g.closePath(); g.fill(); g.restore(); }
   g.restore();
 }
 /** Two rails and sleepers along a straight or a curve. */
@@ -61,8 +61,10 @@ export function pieceFace(p: Piece, back: boolean): Face {
     g.fillStyle = g.strokeStyle = '#f00';
     if (label) {
       if (p.key) { num(g, label, s, 0.42, 0.52); keyIcon(g, s * 0.5, s * 0.80, s * 0.075); }
+      else if (p.lock) num(g, label, s, 0.37, 0.58); // the bar lies under the number
+      else if (p.fuse) num(g, label, s, 0.6, 0.62, 0.45); // the countdown sits above it
       else num(g, label, s, 0.5, mask ? 0.3 : 0.74);
-    } else if (back && !mask) turnIcon(g, s);
+    } else if (back && !mask) { if (p.label) { turnIcon(g, s, 0.045, 0.31); num(g, p.label, s, 0.5, 0.42); } else turnIcon(g, s); }
     else if (p.key) keyIcon(g, s * 0.5, s * 0.5, s * 0.15);
     if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.64, s * 0.64); turnIcon(g, s * 0.34, 0.075); g.restore(); }
     if (p.bolt) for (const [x, y] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]]) { g.beginPath(); g.arc(x * s, y * s, s * 0.052, 0, 7); g.fill(); }

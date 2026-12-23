@@ -85,7 +85,7 @@ float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
  { vec3 V=normalize(vViewPosition); float fr=pow(1.-clamp(abs(dot(normal,V)),0.,1.),2.2);
    totalEmissiveRadiance+=uInlayCol*gInl*.085*(1.-vSide)+uGlow*(gInl+gLight*1.6)+uRim*(vSide*.9+fr*.5+.05);
    if(uEmber>0.){ float cr=texture2D(mapB,(vSlab+uOff)*uScale+.5).w; float k=smoothstep(.95-uEmber*.75,1.,cr); float edge=max(abs(vAt.x-.5),abs(vAt.y-.5))*2.;
-     vec3 hot=mix(vec3(1.3,.16,.02),vec3(3.2,1.25,.30),k*k); totalEmissiveRadiance+=(hot*k*(.4+.8*uEmber)+vec3(.30,.045,.008)*cr*uEmber)*(.45+.75*edge)*(1.-gInl); } }`)
+     vec3 hot=mix(vec3(1.3,.16,.02),vec3(3.2,1.25,.30),k*k); totalEmissiveRadiance+=(hot*k*(.4+.8*uEmber)+vec3(.30,.045,.008)*cr*uEmber)*(.10+1.1*edge*edge)*(1.-gInl); } }`)
       .replace('#include <aomap_fragment>', `
  reflectedLight.indirectDiffuse*=gAO; reflectedLight.indirectSpecular*=mix(1.,gAO,.8); reflectedLight.directDiffuse*=mix(1.,gAO,.5);`);
   };
