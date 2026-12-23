@@ -50,6 +50,8 @@ ipcMain.on('toggle-fullscreen', () => { if (win) win.setFullScreen(!win.isFullSc
 ipcMain.on('open-external', (_e, url) => {
   if (typeof url === 'string' && (url.startsWith(`https://github.com/${REPO}`) || url.startsWith('https://israelb014.github.io/od-hazaza'))) shell.openExternal(url);
 });
+// Chromium keeps new saves in memory for a few seconds: write them out at once, so a crash or a power cut loses nothing.
+ipcMain.on('saved', () => { if (win) win.webContents.session.flushStorageData(); });
 ipcMain.on('quit', () => app.quit());
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');

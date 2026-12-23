@@ -24,7 +24,7 @@ export function migrate(x: unknown): Profile {
 export let P: Profile = fresh();
 export function load() { try { P = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { try { P = migrate(JSON.parse(localStorage.getItem(KEY + '.bak') || 'null')); } catch { P = fresh(); } } if (!localStorage.getItem(KEY) && matchMedia('(prefers-reduced-motion: reduce)').matches) P.set.reduced = true; }
 let timer = 0;
-export function saveNow() { clearTimeout(timer); timer = 0; try { const s = JSON.stringify(P); const old = localStorage.getItem(KEY); if (old && Math.random() < 0.05) localStorage.setItem(KEY + '.bak', old); localStorage.setItem(KEY, s); } catch { /* storage full or blocked: keep playing */ } }
+export function saveNow() { clearTimeout(timer); timer = 0; try { const s = JSON.stringify(P); const old = localStorage.getItem(KEY); if (old && Math.random() < 0.05) localStorage.setItem(KEY + '.bak', old); localStorage.setItem(KEY, s); window.desktop?.saved?.(); } catch { /* storage full or blocked: keep playing */ } }
 export function save() { if (!timer) timer = window.setTimeout(saveNow, 250); }
 export function exportCode(): string { const { resume, ...rest } = P; void resume; return 'ODH1.' + btoa(unescape(encodeURIComponent(JSON.stringify(rest)))); }
 export function importCode(s: string): boolean {

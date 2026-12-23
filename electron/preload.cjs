@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('desktop', {
   checkUpdates: () => ipcRenderer.send('check-updates'),
   installUpdate: () => ipcRenderer.send('restart-update'),
   restart: () => ipcRenderer.send('restart-update'),
+  saved: () => ipcRenderer.send('saved'),
   quit: () => ipcRenderer.send('quit'),
   toggleFullscreen: () => ipcRenderer.send('toggle-fullscreen'),
   openExternal: (url) => ipcRenderer.send('open-external', url),
