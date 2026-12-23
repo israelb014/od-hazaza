@@ -20,10 +20,13 @@ export class Play {
       onMoves: (m) => this.move(m), onSlide: (v) => audio.slide(v), onGrab: () => {}, onBlocked: () => { audio.blocked(); buzz('no'); },
       onLand: (k, pow, v, cell) => this.land(k, pow, v, cell),
     }, this.sess.lv, { pic: o.pic, labels: o.labels, ghosts: o.ghosts });
-    this.view.xray = P.set.cb; this.sync(); if (o.from) this.view.setState(this.sess.state, true);
+    this.view.xray = P.set.cb; this.sync(); if (o.from) this.view.setState(this.sess.state, true); if (this.sess.state.dead) { this.view.enabled = false; setTimeout(() => { if (!this.done) hooks.burnt(); }, 0); }
   }
   private sync() { for (let c = 0; c < this.sess.board.n; c++) { const v = this.sess.state.c[c]; if (v < WALL && this.sess.board.isHome(c, v)) this.seen.add(v & ID); } }
-  get moves() { return this.base + this.sess.moves; }
+  /** Steps the board made by itself (magnet): they do not count as the player's moves. */
+  free: number[] = [];
+  get moves() { return this.base + this.sess.moves - this.free.length; }
+  gift(m: Move) { const n = this.sess.steps; this.free.push(n); this.move([m]); if (this.sess.steps === n) this.free.pop(); }
   get opt() { return this.sess.lv.opt || 0; }
   get stars() { return Math.min(this.hints ? 2 : 3, starsFor(this.moves, this.opt)); }
   get limits() { return starLimits(this.opt); }
@@ -49,8 +52,9 @@ export class Play {
     this.hooks.changed();
   }
   private finish() { this.done = true; this.view.enabled = false; P.st.solved++; this.hooks.solved(); }
-  undo(): boolean { if (this.done || this.busy || !this.sess.undo()) { audio.blocked(); return false; } P.st.undos++; this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.18); buzz('tick'); this.hooks.changed(); return true; }
-  restart() { if (this.busy) return; const ms = this.sess.ms; this.sess.restart(); this.sess.ms = ms; this.done = false; this.seen.clear(); this.sync(); this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.4); this.hooks.changed(); }
+  undo(): boolean { if (this.done || this.busy || !this.sess.undo()) { audio.blocked(); return false; } this.free = this.free.filter((i) => i < this.sess.steps); P.st.undos++; this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.18); buzz('tick'); this.hooks.changed(); return true; }
+  /** Mid-board the clock and used hints stay. After a solved board it is a new try from zero. */
+  restart() { if (this.busy) return; const ms = this.sess.ms; this.sess.restart(); this.free = []; if (this.done) { this.hints = 0; this.started = false; this.streak = 0; } else this.sess.ms = ms; this.done = false; this.seen.clear(); this.sync(); this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.4); this.hooks.changed(); }
   tick(dt: number) { if (!this.paused && !this.done && this.started) this.sess.ms += dt * 1000; }
   private key() { return this.sess.state.c.join() + '|' + (this.sess.lv.pieces.some((p) => p.fuse) ? this.sess.state.t : ''); }
   /** The next moves of a real solution from here. null = none exists, undefined = not found in time. */
@@ -65,9 +69,9 @@ export class Play {
   async auto(ms: Move[], gap = 130) { this.busy = true; this.view.enabled = false; for (const m of ms) { if (this.done || this.paused) break; this.move([m]); await new Promise((r) => setTimeout(r, gap)); } this.busy = false; if (!this.done && !this.sess.state.dead) this.view.enabled = true; }
   /** Tools: rewrite the board from its present cells. */
   rebase(cells: Uint8Array, lost: number | null) {
-    const lv = this.sess.lv, t = this.sess.state.t, c = cells.slice(); const pieces = lv.pieces.map((p) => (p.fuse ? { ...p, fuse: Math.max(1, p.fuse - t) } : p));
+    const lv = this.sess.lv, t = this.sess.state.t, c = cells.slice(); const pieces = lv.pieces; for (let i = 0; i < c.length; i++) if (c[i] < WALL && pieces[c[i] & ID].fuse) c[i] |= FLAG; // a tool puts the fuses out: what was left on them might not be enough any more
     if (lost !== null) { const cell = c.findIndex((v) => v < WALL && (v & ID) === lost); if (lv.pieces[lost].key && !c.some((v) => v < WALL && (v & ID) !== lost && lv.pieces[v & ID].key)) for (let i = 0; i < c.length; i++) if (c[i] < WALL && lv.pieces[c[i] & ID].lock) c[i] |= FLAG; if (cell >= 0) c[cell] = EMPTY; }
-    this.base += t; const ms = this.sess.ms; this.sess = new Session({ ...lv, pieces, start: Array.from(c), sol: undefined }); this.sess.ms = ms; this.plan = null; this.view.adopt(this.sess.lv, this.sess.state); if (this.sess.solved) this.finish(); this.hooks.changed();
+    this.base += t - this.free.length; this.free = []; const ms = this.sess.ms; this.sess = new Session({ ...lv, pieces, start: Array.from(c), sol: undefined }); this.sess.ms = ms; this.plan = null; this.view.adopt(this.sess.lv, this.sess.state); if (this.sess.solved) this.finish(); this.hooks.changed();
   }
   dispose(slide = false) { this.done = true; if (slide) this.view.leave(); else this.view.dispose(); save(); }
 }

@@ -10,9 +10,9 @@ import { Level, Board, ID, EMPTY, WALL } from '../core/engine';
 import { job } from '../core/pool';
 import { Session, SessionSave } from '../core/session';
 import { audio, Mat } from '../audio/audio';
-import { P, save, saveNow, exportCode, importCode, wipe, Resume } from './save';
+import { watchTabs, P, save, saveNow, exportCode, importCode, wipe, Resume } from './save';
 import { Play } from './play';
-import { Run, Mod, MOD_NAME, RunSave, BOARD_UPS, boardKey } from './run';
+import { Run, BoardSave, Mod, MOD_NAME, RunSave, BOARD_UPS, boardKey } from './run';
 import { partnerOf, upgradeById } from './upgrades';
 import { DAILY_NAMES, dailyKind, fmtTime, today } from './modes';
 import { VERSION, PAGES, buzz, checkForUpdate, exitApp, onBackButton, openUrl, params, platform, Offer } from './platform';
@@ -42,6 +42,7 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); saveNow(); if (this.run && this.play && !this.play.done && this.layers.length === 1) this.pause(); } }); addEventListener('pagehide', () => { this.persist(); saveNow(); });
     this.stage.add((dt) => { this.tick(dt); return false; }); let last = performance.now(); setInterval(() => { const n = performance.now(); this.clock((n - last) / 1000); last = n; }, 50);
     setInterval(() => { if (this.play && (this.run || this.play.started) && !this.play.done && !this.play.paused) { this.persist(); save(); } }, 1500);
+    watchTabs(() => (this.play && !this.play.done ? this.mode : undefined), () => { this.applySettings(); if (this.menu && this.layers.length === 1) this.redraw?.(); });
     checkForUpdate((o) => { this.offer = o; if (!this.play) this.showOffer(); });
   }
   applySettings() {
@@ -150,7 +151,7 @@ export class App {
   private sheetInset(r: HTMLElement) { if (wide()) this.stage.setInsets({ ...this.stage.insets, l: Math.max(this.stage.insets.l, r.getBoundingClientRect().right + 16) }); }
   private burnt() {
     const p = this.play!; if (this.run) { setTimeout(() => { if (this.play !== p || !this.run) return; this.run.time = Math.max(0.1, this.run.time - 4); this.popAt('4-', null); p.restart(); }, 700); return; }
-    setTimeout(() => { if (this.play !== p || !p.sess.state.dead) return; const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); this.sheetInset(r); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }, 650);
+    const show = () => { if (this.play !== p || !p.sess.state.dead || this.sheet) return; if (this.layers.length > 1) { setTimeout(show, 200); return; } const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); this.sheetInset(r); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }; setTimeout(show, 650);
   }
 
   // ---------- in-game controls ----------
@@ -178,7 +179,7 @@ export class App {
     const upd = () => { n.textContent = String(p.moves); un.toggleAttribute('disabled', !p.sess.canUndo); re.toggleAttribute('disabled', !p.sess.steps); if (stars) { const [t3, t2] = p.limits; lim.innerHTML = `<span class="${p.moves > t3 || p.hints ? 'off' : ''}">${starRow(3)}<span class="num">${t3}</span></span><span class="${p.moves > t2 ? 'off' : ''}">${starRow(2)}<span class="num">${t2}</span></span>`; } if (this.mode === 'classic') { time.textContent = fmtTime(p.sess.ms); time.classList.toggle('late', !!old?.ms && p.sess.ms > old.ms); } };
     this.hud = { root, upd }; upd(); this.pad = { l: 12, r: 12, t: 12, b: 12 }; this.insets();
   }
-  undo() { const p = this.play; if (!p || p.done || this.sheet || p.paused) return; if (this.run && this.run.n('rewind') && p.sess.canUndo) { const t = p.sess.times[p.sess.times.length - 1]; const back = Math.max(0, Math.min(20, (p.sess.ms - t) / 1000)); if (p.undo()) { this.run.time = Math.min(this.run.cap, this.run.time + back); p.sess.ms = t; } return; } p.undo(); }
+  undo() { const p = this.play; if (!p || p.done || this.sheet || p.paused) return; if (this.run && this.run.n('rewind') && p.sess.canUndo) { const n = p.sess.steps, r = this.run; if (p.undo()) r.rewind(n); return; } p.undo(); }
   restart() { const p = this.play; if (!p || p.done || this.sheet || p.paused || !p.sess.steps) return; p.restart(); }
   private asking = false;
   async hint() {
@@ -197,7 +198,7 @@ export class App {
 
   /** Remember the exact board, whatever happens next. */
   persist() {
-    const p = this.play; if (!p) return; P.active = this.mode as Resume['mode']; if (this.run) { if (!this.run.over) P.resume.run = { mode: 'run', run: this.run.save(), s: p.done ? null : p.sess.save(), extra: { base: p.base, tools: this.run.toolsLeft, mods: this.run.mods, bt: this.run.boardTime } }; save(); return; } if (p.done || !p.started) return; const s = p.sess.save(); const m = this.mode; const c = this.cur;
+    const p = this.play; if (!p) return; P.active = this.mode as Resume['mode']; if (this.run) { if (!this.run.over) P.resume.run = { mode: 'run', run: this.run.save(), ...(p.done ? { s: null } : { s: p.sess.save(), extra: { base: p.base, free: p.free, mods: this.run.mods, ...this.run.boardState() } }) }; save(); return; } if (p.done || !p.started) return; const s = p.sess.save(); const m = this.mode; const c = this.cur;
     if (m === 'journey') P.resume.journey = { mode: 'journey', w: +c.w!, l: +c.l!, s, hints: p.hints }; else if (m === 'daily') P.resume.daily = { mode: 'daily', day: String(c.day), s, hints: p.hints }; else if (m === 'classic') P.resume.classic = { mode: 'classic', s, race: !!c.race, hints: p.hints }; else if (m === 'calm') P.resume.calm = { mode: 'calm', s, pic: c.pic as string | null, hints: p.hints }; save();
   }
   private cur: { w?: number; l?: number; day?: string; race?: boolean; pic?: string | null } = {};
@@ -213,18 +214,18 @@ export class App {
   runTheme(r: Run): Theme { const open = THEME_UNLOCKS.filter((u) => u.test(P)).map((u) => themeById(u.id)); const base = Math.max(0, open.findIndex((t) => t.id === P.set.theme)); return open[(base + Math.floor(r.round / 6)) % open.length]; }
   async startRun(resume = false) {
     const sv = P.resume.run as Extract<Resume, { mode: 'run' }> | undefined; this.clear(); const tk = this.token; this.mode = 'run'; this.after = () => this.home(); this.redraw = () => this.runHud();
-    if (resume && sv) { this.run = Run.restore(sv.run); this.push('', () => this.pause()); if (this.run.pending || (!sv.s && this.run.wantsPick)) { await this.nextBoard(tk, null, true); this.pickUp(0); } else await this.nextBoard(tk, sv); return; }
+    if (resume && sv) { this.run = Run.restore(sv.run); this.push('', () => this.pause()); if (this.run.pending || (!sv.s && this.run.wantsPick)) { await this.nextBoard(tk, null, true); this.pickUp(this.run.due); } else await this.nextBoard(tk, sv); return; }
     delete P.resume.run; if (!this.nextRun) this.prepRun(); const n = this.nextRun!; this.nextRun = null; this.run = new Run(n.seed); this.ready.set(boardKey(n.seed, 0, []), n.b); P.st.runs++; this.push('', () => this.pause()); await this.nextBoard(tk, null);
   }
   private async nextBoard(tk: number, sv: Extract<Resume, { mode: 'run' }> | null, hold = false) {
-    const r = this.run!; const x = sv?.extra as { base: number; tools: Record<string, number>; mods: Mod[]; bt: number } | undefined; const b = sv?.s ? { lv: sv.s.lv, mods: x?.mods || [] } : await this.board(r); if (this.token !== tk || this.run !== r) return;
-    const prev = this.play; const t = this.runTheme(r); this.accent(t); if (!prev || prev.view.theme.id !== t.id) this.song(t); if (prev) { this.play = null; prev.dispose(prev.view.theme.id === t.id); } r.begin(b); if (x) { r.toolsLeft = x.tools; r.boardTime = x.bt; }
-    const p: Play = this.play = new Play(this.stage, b.lv, t, { changed: () => this.hud?.upd(), burnt: () => this.burnt(), solved: () => this.runSolved(), moved: (a, ms, z) => { const f = this.firstMv; if (f && ms.length === 1 && ms[0].cell === f.cell && ms[0].dir === f.dir) { r.time = Math.min(r.cap, r.time + 1); this.popAt('1+', null); } this.firstMv = null; r.moved(a, ms, z); this.flush(); this.passive(p); } }, { from: sv?.s || undefined, sound: this.soundOf(t) }); if (x) p.base = x.base; if (prev) p.view.enter(); p.view.xray = P.set.cb || r.n('xray') > 0; p.paused = hold; this.runHud(); this.firstMv = null;
+    const r = this.run!; const x = sv?.s ? (sv.extra as ({ base: number; free?: number[]; mods: Mod[] } & Partial<BoardSave>) | undefined) : undefined; const b = sv?.s ? { lv: sv.s.lv, mods: x?.mods || [] } : await this.board(r); if (this.token !== tk || this.run !== r) return;
+    const prev = this.play; const t = this.runTheme(r); this.accent(t); if (!prev || prev.view.theme.id !== t.id) this.song(t); if (prev) { this.play = null; prev.dispose(prev.view.theme.id === t.id); } r.begin(b); if (x) r.restoreBoard(x);
+    const p: Play = this.play = new Play(this.stage, b.lv, t, { changed: () => this.hud?.upd(), burnt: () => this.burnt(), solved: () => this.runSolved(), moved: (a, ms, z) => { const f = this.firstMv; if (f && ms.length === 1 && ms[0].cell === f.cell && ms[0].dir === f.dir) { r.time = Math.min(r.cap, r.time + 1); this.popAt('1+', null); } this.firstMv = null; r.moved(a, ms, z); r.mark(p.sess.steps); this.flush(); this.passive(p); } }, { from: sv?.s || undefined, sound: this.soundOf(t) }); if (x) { p.base = x.base; p.free = x.free || []; } if (prev) p.view.enter(); p.view.xray = P.set.cb || r.n('xray') > 0; p.paused = hold; this.runHud(); this.firstMv = null;
     if (r.n('first') && !sv?.s && b.lv.sol) { const m = Board.unpackMoves(b.lv.sol)[0]; this.firstMv = m; if (m) p.view.showHint(m); }
-    this.persist(); setTimeout(() => { if (this.run === r && !r.over) void this.board(r, [], r.round + 1); }, 60);
+    if (document.hidden && !hold) this.pause(); this.persist(); setTimeout(() => { if (this.run === r && !r.over) void this.board(r, [], r.round + 1); }, 60);
   }
   private firstMv: { cell: number; dir: number } | null = null; private pickTool: string | null = null; private fuseT = 0;
-  private passive(p: Play) { const r = this.run!; clearTimeout(this.fuseT); if (p.done || p.sess.state.dead || p.busy) return; this.fuseT = window.setTimeout(() => { if (this.play !== p || p.done || p.busy || p.view.dragging || p.paused) return; const m = r.magnetMove(p.sess.state); if (m) { p.base--; p.move([m]); return; } if (r.n('finish') && this.near(p)) p.solve().then((s) => { if (s && s.length && s.length <= 3 && this.play === p && !p.done && !p.busy) p.auto(s, 110); }); }, 130); }
+  private passive(p: Play) { const r = this.run!; clearTimeout(this.fuseT); if (p.done || p.sess.state.dead || p.busy) return; this.fuseT = window.setTimeout(() => { if (this.play !== p || p.done || p.busy || p.paused) return; if (p.view.dragging) { this.passive(p); return; } const m = r.magnetMove(p.sess.state); if (m) { p.gift(m); return; } if (r.n('finish') && this.near(p)) p.solve().then((s) => { if (s && s.length && s.length <= 3 && this.play === p && !p.done && !p.busy) p.auto(s, 110); }); }, 130); }
   private near(p: Play) { let off = 0; const b = p.sess.board; for (let c = 0; c < b.n; c++) { const v = p.sess.state.c[c]; if (v < WALL && p.sess.lv.pieces[v & ID].home && !b.isHome(c, v)) off++; } return off <= 3; }
   private runSolved() {
     const r = this.run!, p = this.play!; const s = r.solved(p.moves); P.best.streak = Math.max(P.best.streak, r.bestStreak); this.flush(true); this.popAt(`${s.points}+`, null, true); if (P.best.score > 0 && r.score > P.best.score && r.score - s.points <= P.best.score) { this.recordPop(); } else if (s.clean) this.popAt(r.streak > 1 ? `נקי, רצף ${r.streak}` : 'נקי', null, false, 1); if (s.clean) P.st.clean++; delete P.resume.run; P.resume.run = { mode: 'run', run: r.save(), s: null }; save(); this.checkAch(true); const tk = this.token;
@@ -234,7 +235,7 @@ export class App {
   /** The moment the score passes the old record, once per run. */
   private recordPop() { this.popAt('עברת את השיא', null, false, 1); setTimeout(() => audio.solve(3), 380); }
   private pickUp(extra: number) {
-    const r = this.run!, tk = this.token; if (this.play) this.play.paused = true; const offer = r.pending ? r.pending.map(upgradeById) : r.offer(); for (const u of offer) if (BOARD_UPS.includes(u.id)) void this.board(r, [u.id]); P.resume.run = { mode: 'run', run: r.save(), s: null }; save(); const e = this.push('', () => {}, (a) => a === 'back' || a === 'pause'); const v = el('div', 'veil'), w = el('div', 'picks'); w.append(el('h2', '', extra ? (extra === 1 ? 'עוד אחד לבחירה' : `עוד ${extra} לבחירה`) : 'בוחרים שדרוג')); const cs = el('div', 'cards'); let picked = false;
+    const r = this.run!, tk = this.token; r.due = extra; if (this.play) this.play.paused = true; const offer = r.pending ? r.pending.map(upgradeById) : r.offer(); for (const u of offer) if (BOARD_UPS.includes(u.id)) void this.board(r, [u.id]); P.resume.run = { mode: 'run', run: r.save(), s: null }; save(); const e = this.push('', () => {}, (a) => a === 'back' || a === 'pause'); const v = el('div', 'veil'), w = el('div', 'picks'); w.append(el('h2', '', extra ? (extra === 1 ? 'עוד אחד לבחירה' : `עוד ${extra} לבחירה`) : 'בוחרים שדרוג')); const cs = el('div', 'cards'); let picked = false;
     offer.forEach((u, i) => { const n = r.n(u.id), mate = partnerOf(u.id, r.ups); const c = el('button', 'f card', `<div class="ic">${icon(u.icon)}</div><h3>${u.name}${n ? ` <span class="num">${n + 1}</span>` : ''}</h3><p>${u.text}${mate ? `<em>${icon(mate.icon)}משתלב עם ${mate.name}</em>` : ''}</p>`); if (!i) c.dataset.first = '1'; c.addEventListener('click', () => { if (picked) return; picked = true; audio.ui('open'); buzz('tick'); P.upsUsed[u.id] = (P.upsUsed[u.id] || 0) + 1; const left = r.take(u.id, Math.max(0, extra - 1)); this.pop(); this.checkAch(true); if (left > 0) this.pickUp(left); else void this.nextBoard(tk, null); }); cs.append(c); });
     w.append(cs); v.append(w); e.append(v); this.focusFirst();
   }
@@ -279,7 +280,7 @@ export class App {
     const a = this.shown, t0 = performance.now(); const f = (t: number) => { const k = Math.min(1, Math.max(0, t - t0) / 420); this.shown = k < 1 ? a + (v - a) * (1 - (1 - k) ** 3) : v; e.textContent = heb(Math.round(this.shown)); if (k < 1) this.countRaf = requestAnimationFrame(f); }; this.countRaf = requestAnimationFrame(f);
   }
   /** Wall-clock tick: runs even when no frame is drawn. */
-  private clock(dt: number) { dt = Math.min(dt, 0.5); const p = this.play; if (!p) return; p.tick(dt); if (!p.paused && !p.done) P.st.ms += dt * 1000; if (this.mode === 'classic' && !p.done && !p.paused) { this.hud?.upd(); this.raceTick(); } const r = this.run; if (r && !p.done && !p.paused && this.layers.length === 1) { const alive = r.tick(dt); this.flush(); this.clockEl?.(); if (!alive) this.endRun(); } }
+  private clock(dt: number) { dt = Math.min(dt, 0.5); const p = this.play; if (!p) return; p.tick(dt); if (!p.paused && !p.done) P.st.ms += dt * 1000; if (this.mode === 'classic' && !p.done && !p.paused) { this.hud?.upd(); this.raceTick(); } const r = this.run; if (r && !p.done && !p.paused && this.layers.length === 1 && !document.hidden) { const alive = r.tick(dt); this.flush(); this.clockEl?.(); if (!alive) this.endRun(); } }
   private tick(_dt: number) { /* frame hook */ }
   private flush(all = false) { const r = this.run; if (!r) return; let sum = 0; for (const e of r.events) { if (e.t === 'time') { if (e.cell !== undefined) this.popAt(`${+e.v.toFixed(1)}+`, e.cell); else sum += e.v; } else if (e.t === 'freeze') { this.popAt('השעון עומד', null); } } r.events = []; if (sum >= 0.3) this.popAt(`${sum < 5 ? +sum.toFixed(1) : Math.round(sum)}+ שניות`, null, false, -1); void all; this.hud?.upd(); }
   private popAt(t: string, cell: number | null, big = false, side = 0) { const e = el('div', 'pop', t.replace(/^([\d.]+)([+-])/, '<span class="num">$2$1</span>')); const v = this.play?.view; let x = innerWidth / 2, y = innerHeight / 2; if (v && cell !== null) { const s = this.stage.toScreen(v.cx(cell), 0.4, v.cz(cell)); x = s.x; y = s.y; } else if (v) { const s = this.stage.toScreen(0, 0.4, side * (v.h / 2 + FRAME)); x = s.x; y = Math.max(40, s.y); } if (big) e.classList.add('big'); e.style.left = x + 'px'; e.style.top = y + 'px'; $ui().append(e); setTimeout(() => e.remove(), 1000); }

@@ -8,7 +8,7 @@ import { boardKey, runBoard, Run } from '../src/game/run';
 import { classicBoard, dailyBoard, dailyKind } from '../src/game/modes';
 import { UPGRADES } from '../src/game/upgrades';
 import { ACHIEVEMENTS as ACH } from '../src/data/meta';
-import { fresh, migrate } from '../src/game/save';
+import { fresh, joinProfile, migrate } from '../src/game/save';
 
 const worlds = levels as unknown as (Level[] | null)[];
 describe('journey', () => {
@@ -55,4 +55,21 @@ describe('saving', () => {
 });
 describe('release files', () => {
   it('ibgames.json and the manifest are valid, and nothing loads from a CDN', () => { const j = JSON.parse(readFileSync('ibgames.json', 'utf8')); expect(j.name).toBe('עוד הזזה'); expect(['wip', 'ready']).toContain(j.status); JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')); expect(readFileSync('index.html', 'utf8')).not.toMatch(/https?:\/\//); });
+});
+
+describe('nothing is paid twice, nothing is lost', () => {
+  const home = (ups: string[]) => { const r = new Run(3); r.ups = ups; const b = runBoard(3, 1, ups); r.round = 1; r.begin(b); const bd = new Board(b.lv); let s = bd.initial(); const ms = Board.unpackMoves(b.lv.sol!); return { r, b, bd, get s() { return s; }, step(i: number) { const n = bd.apply(s, ms[i])!; r.moved(s, [ms[i]], n); s = n; }, n: ms.length }; };
+  it('closing in the middle of a board does not pay its bonuses again', () => {
+    const x = home(['homesec', 'rowsec', 'colsec', 'corner']); for (let i = 0; i < x.n - 2; i++) x.step(i); x.r.time = 40; const tiles = x.r.tiles; const q = Run.restore(JSON.parse(JSON.stringify(x.r.save()))); q.begin(x.b); q.restoreBoard(JSON.parse(JSON.stringify(x.r.boardState())));
+    expect(q.boardState()).toEqual(x.r.boardState()); const m = x.bd.moves(x.s)[0], n = x.bd.apply(x.s, m)!; const back = x.bd.moves(n).find((k) => k.cell !== m.cell && x.bd.apply(n, k)!.c.join() === x.s.c.join())!; q.moved(x.s, [m], n); q.moved(n, [back], x.bd.apply(n, back)!); expect(q.time - 40).toBeLessThan(3); expect(q.tiles - tiles).toBeLessThan(2);
+  });
+  it('rewind gives back what the clock really lost, and pushing the same tiles again pays once', () => {
+    const x = home(['rewind', 'slow', 'slow', 'slow', 'push']); x.r.time = 50; const s = x.s; const m = x.bd.moves(s)[0], n = x.bd.apply(s, m)!;
+    for (let i = 0; i < 5; i++) { x.r.moved(s, [m], n); x.r.mark(1); for (let k = 0; k < 100; k++) x.r.tick(0.15); x.r.rewind(1); } expect(x.r.time).toBeCloseTo(50, 3);
+    x.r.time = 50; const y = home(['push']); y.r.time = 50; for (let i = 0; i < 9; i++) y.r.moved(s, [m, m], n); expect(y.r.time).toBeCloseTo(50.7, 3);
+  });
+  it('two open tabs keep the progress of both, and a wipe stays a wipe', () => {
+    const a = fresh(), b = fresh(); a.levels['0-0'] = { s: 2, m: 5, ms: 100 }; b.levels['0-0'] = { s: 3, m: 4, ms: 200 }; b.levels['0-1'] = { s: 1, m: 9, ms: 9 }; b.best.score = 70; b.best.ups = ['swap']; joinProfile(a, JSON.parse(JSON.stringify(b)));
+    expect(a.levels).toEqual({ '0-0': { s: 3, m: 4, ms: 100 }, '0-1': { s: 1, m: 9, ms: 9 } }); expect(a.best).toMatchObject({ score: 70, ups: ['swap'] }); const w = fresh(); w.gen = 5; joinProfile(a, w); expect(a.levels).toEqual({}); joinProfile(a, b); expect(a.levels).toEqual({});
+  });
 });

@@ -284,6 +284,8 @@ export class BoardView {
         if (t.q.some((w) => w.flip)) { const n = t.q.filter((w) => w.flip).length; if (n % 2) { t.faceUp = !t.faceUp; this.swapFaces(t); } }
         t.q = [{ x: this.cx(c), z: this.cz(c), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: up !== t.faceUp, v: 0, snd: 0.35 }]; t.seq = ++this.seq;
       }
+      // same cell, other face: a loop of moves can bring a tile home turned over
+      else if ((t.q.filter((w) => w.flip).length % 2 ? !t.faceUp : t.faceUp) !== up) { t.faceUp = !t.faceUp; this.swapFaces(t); }
     }
     void free; this.clearHint();
     this.activeBlank = s.c[this.activeBlank] === EMPTY ? this.activeBlank : s.c.lastIndexOf(EMPTY);

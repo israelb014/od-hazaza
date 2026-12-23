@@ -4,7 +4,8 @@ import { makeBoard, rowGate, Spec } from '../core/gen';
 import { Rng, hashStr, mulberry32, pick, shuffle } from '../core/rng';
 import { UPGRADES, Upgrade } from './upgrades';
 
-export interface RunSave { seed: number; round: number; time: number; score: number; ups: string[]; streak: number; bestStreak: number; wind2: boolean; tiles: number; clean: number; elapsed: number; picks: number; pending?: string[] }
+export interface RunSave { seed: number; round: number; time: number; score: number; ups: string[]; streak: number; bestStreak: number; wind2: boolean; tiles: number; clean: number; elapsed: number; picks: number; pending?: string[]; due?: number }
+export interface BoardSave { homes: number[]; rows: number[]; cols: number[]; opened: number[]; magnets: number[]; tools: Record<string, number>; bt: number; started: boolean; touched: boolean; far: number; frozen: number }
 export type Mod = 'ice' | 'flip' | 'lock' | 'fuse' | 'gate';
 export interface RunEvent { t: 'time' | 'freeze' | 'row' | 'col' | 'tempo'; v: number; why?: string; cell?: number }
 export const MOD_NAME: Record<Mod, string> = { ice: 'קרח', flip: 'דו צדדי', lock: 'מנעול', fuse: 'פתיל', gate: 'שער' };
@@ -47,6 +48,9 @@ export class Run {
   frozen = 0; over = false; lv!: Level; board!: Board; mods: Mod[] = [];
   toolsLeft: Record<string, number> = {};
   events: RunEvent[] = [];
+  /** Picks still owed by "two for one". */
+  due = 0;
+  private far = 0; private spent = 0; private marks: number[] = [];
   private homes = new Set<number>(); private rows = new Set<number>(); private cols = new Set<number>(); private magnets = new Set<number>();
   private recent: number[] = []; private quick: number[] = []; boardTime = 0; private started = false; private opened = new Set<number>(); touched = false;
   constructor(seed: number) { this.seed = seed; }
@@ -61,7 +65,7 @@ export class Run {
 
   begin(b: { lv: Level; mods: Mod[] }) {
     this.lv = b.lv; this.mods = b.mods; this.board = new Board(b.lv); this.homes.clear(); this.rows.clear(); this.cols.clear(); this.magnets.clear(); this.opened.clear();
-    this.recent = []; this.quick = []; this.boardTime = 0; this.started = false; this.touched = false; this.frozen = 0;
+    this.recent = []; this.quick = []; this.boardTime = 0; this.started = false; this.touched = false; this.frozen = 0; this.far = 0; this.spent = 0; this.marks = [];
     const uses = this.n('recharge') ? 2 : 1; this.toolsLeft = {}; for (const t of ['swap', 'lift', 'freeze', 'guide']) if (this.n(t) && (t !== 'swap' || this.round % 2 === 1) && (t !== 'lift' || this.round % 2 === 0)) this.toolsLeft[t] = uses;
     const s = this.board.initial(); for (let c = 0; c < this.board.n; c++) if (s.c[c] < WALL && this.home(s, c)) this.homes.add(s.c[c] & ID);
   }
@@ -80,7 +84,7 @@ export class Run {
     const now = this.boardTime; while (this.quick.length && now - this.quick[this.quick.length - 1] > 0.8) this.quick.length = 0;
     let rate = 0.88 ** this.n('slow') * (1 + Math.max(0, this.round - 7) * 0.06); // the clock itself speeds up late in a run
     if (this.tempoOn) rate *= 0.5; if (this.n('last10') && this.time < 10) rate *= 0.5;
-    this.time -= dt * rate;
+    this.time -= dt * rate; this.spent += dt * rate;
     if (this.time <= 0) { if (this.n('wind2') && !this.wind2) { this.wind2 = true; this.time = 20; this.events.push({ t: 'time', v: 20, why: 'נשמה שנייה' }); return true; } this.time = 0; this.over = true; return false; }
     return true;
   }
@@ -88,9 +92,9 @@ export class Run {
   /** After a gesture. */
   moved(before: State, ms: Move[], after: State) {
     this.started = true; const now = this.boardTime; const last = this.quick[this.quick.length - 1];
-    if (last !== undefined && now - last > 0.8) this.quick.length = 0; this.quick.push(now);
-    if (ms.length >= 2 && this.n('push')) this.add(0.7 * this.n('push'), 'רכבת');
-    for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (p?.ice && this.n('skates')) this.freeze(1.5); }
+    if (last !== undefined && now - last > 0.8) this.quick.length = 0; const fresh = after.t > this.far; this.far = Math.max(this.far, after.t); if (fresh) this.quick.push(now); // moves replayed after an undo earn nothing
+    if (fresh && ms.length >= 2 && this.n('push')) this.add(0.7 * this.n('push'), 'רכבת');
+    for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (fresh && p?.ice && this.n('skates')) this.freeze(1.5); }
     const { w, h } = this.lv;
     for (let c = 0; c < this.board.n; c++) {
       const v = after.c[c]; if (v >= WALL) continue; const id = v & ID, p = this.lv.pieces[id];
@@ -112,7 +116,7 @@ export class Run {
     for (const m of this.board.moves(s)) { const v = s.c[m.cell], id = v & ID, p = this.lv.pieces[id]; if (this.magnets.has(id) || !p.home || p.ice || p.flip || m.dist !== 1 || this.board.isHome(m.cell, v)) continue; if (this.board.isHome(this.board.at(m.cell, m.dir, 1), v)) { this.magnets.add(id); return m; } }
     return null;
   }
-  useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(5); return true; }
+  useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (id === 'swap' || id === 'lift') { this.far = 0; this.marks = []; } if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(5); return true; }
   /** Board solved in `moves`. */
   solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean } {
     const opt = this.lv.opt || moves; const clean = !this.lv.opt || moves <= this.cleanMax; const fast = this.boardTime < this.par;
@@ -137,6 +141,17 @@ export class Run {
   }
   /** Returns how many more picks are due right now. */
   take(id: string, extra = 0): number { this.ups.push(id); if (id === 'tank') this.add(15, 'שעון גדול'); this.pending = null; const left = extra + (id === 'double' ? 2 : 0); if (left <= 0) this.picks = Math.floor(this.round / 3); return left; }
-  save(): RunSave { const { seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks } = this; return { seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks, pending: this.pending || undefined }; }
+  /** Remembers how much of the clock was gone at each step, for "rewind". */
+  mark(steps: number) { this.marks[steps - 1] = this.spent; }
+  /** Undoing the step number `steps`: gives back exactly what the clock lost since it was made. */
+  rewind(steps: number) { const m = this.marks[steps - 1]; if (m === undefined || !this.n('rewind')) return; this.time = Math.min(this.cap, this.time + Math.max(0, Math.min(20, this.spent - m))); this.spent = m; this.marks.length = steps - 1; }
+  /** What this board already paid out, so closing the game in the middle changes nothing. */
+  boardState(): BoardSave { return { homes: [...this.homes], rows: [...this.rows], cols: [...this.cols], opened: [...this.opened], magnets: [...this.magnets], tools: { ...this.toolsLeft }, bt: this.boardTime, started: this.started, touched: this.touched, far: this.far, frozen: this.frozen }; }
+  restoreBoard(b: Partial<BoardSave>) {
+    // saves from before 0.9.8 lack the sets: count everything as paid
+    const all = this.lv.pieces.map((_, i) => i); this.homes = new Set(b.homes || all); this.rows = new Set(b.rows || all); this.cols = new Set(b.cols || all); this.opened = new Set(b.opened || all); this.magnets = new Set(b.magnets || all);
+    this.toolsLeft = { ...b.tools }; this.boardTime = b.bt || 0; this.started = b.started ?? true; this.touched = !!b.touched; this.far = b.far || 0; this.frozen = b.frozen || 0;
+  }
+  save(): RunSave { const { seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks, due } = this; return { due, seed, round, time, score, ups, streak, bestStreak, wind2, tiles, clean, elapsed, picks, pending: this.pending || undefined }; }
   static restore(s: RunSave): Run { const r = new Run(s.seed); Object.assign(r, { ...s, pending: s.pending || null }); return r; }
 }

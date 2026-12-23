@@ -8,6 +8,8 @@ export interface Profile {
   v: number; levels: Record<string, LevelRec>; best: { score: number; round: number; streak: number; ups?: string[] }; classic: Record<string, ClassicRec>; daily: Record<string, LevelRec>;
   ach: Record<string, number>; seen: string[]; upsUsed: Record<string, number>; known: Record<string, number>;
   st: { moves: number; solved: number; ms: number; runs: number; undos: number; hints: number; tiles: number; flips: number; glides: number; locks: number; quench: number; gates: number; burnt: number; clean: number; pushes: number; calm: number; races: number; bestStreak: number; three: number };
+  /** Changes when progress is wiped or loaded from a code, so another open tab does not bring the old one back. */
+  gen?: number;
   set: Settings; active?: Resume['mode']; resume: Partial<Record<Resume['mode'], Resume>>;
 }
 const KEY = 'od-hazaza';
@@ -28,6 +30,17 @@ export function saveNow() { clearTimeout(timer); timer = 0; try { const s = JSON
 export function save() { if (!timer) timer = window.setTimeout(saveNow, 250); }
 export function exportCode(): string { const { resume, ...rest } = P; void resume; return 'ODH1.' + btoa(unescape(encodeURIComponent(JSON.stringify(rest)))); }
 export function importCode(s: string): boolean {
-  try { const t = s.replace(/\s+/g, ''); if (!t.startsWith('ODH1.')) return false; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(5))))); if (!o || typeof o.levels !== 'object') return false; P = migrate(o); saveNow(); return true; } catch { return false; }
+  try { const t = s.replace(/\s+/g, ''); if (!t.startsWith('ODH1.')) return false; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(5))))); if (!o || typeof o.levels !== 'object') return false; P = migrate(o); P.gen = Date.now(); saveNow(); return true; } catch { return false; }
 }
-export function wipe() { const s = P.set; P = fresh(); P.set = s; saveNow(); }
+export function wipe() { const s = P.set; P = fresh(); P.set = s; P.gen = Date.now(); saveNow(); }
+const top = (a: Record<string, number>, b: Record<string, number>) => { for (const k in b) if (typeof b[k] === 'number') a[k] = Math.max(a[k] || 0, b[k]); };
+/** Progress written by another tab joins ours; nothing earned in either is lost. `keep` is the mode being played here. */
+export function joinProfile(me: Profile, x: unknown, keep?: string): void {
+  const o = migrate(x); if ((o.gen || 0) !== (me.gen || 0)) { if ((o.gen || 0) > (me.gen || 0)) { const set = me.set; Object.assign(me, o); me.set = Object.assign(set, o.set); } return; }
+  for (const [mine, his] of [[me.levels, o.levels], [me.daily, o.daily]]) for (const k in his) { const a = mine[k], b = his[k]; mine[k] = a ? { s: Math.max(a.s, b.s), m: Math.min(a.m, b.m), ms: Math.min(a.ms, b.ms) } : b; }
+  for (const k in o.classic) { const a = me.classic[k], b = o.classic[k]; const f = a && a.ms <= b.ms ? a : b; me.classic[k] = { ...f, moves: Math.min(a?.moves ?? 1e9, b.moves) }; }
+  if (o.best.score > me.best.score) me.best.ups = o.best.ups; const { ups, ...n } = o.best; void ups; top(me.best as unknown as Record<string, number>, n); top(me.st, o.st); top(me.upsUsed, o.upsUsed); top(me.known, o.known);
+  me.ach = { ...o.ach, ...me.ach }; me.seen = [...new Set([...me.seen, ...o.seen])]; Object.assign(me.set, o.set);
+  const r = { ...o.resume } as Record<string, unknown>; if (keep) { const own = me.resume[keep as Resume['mode']]; if (own) r[keep] = own; else delete r[keep]; } me.resume = r as Profile['resume'];
+}
+export function watchTabs(playing: () => string | undefined, after: () => void) { addEventListener('storage', (e) => { if (e.key !== KEY || !e.newValue) return; try { joinProfile(P, JSON.parse(e.newValue), playing()); after(); } catch { /* not ours */ } }); }
