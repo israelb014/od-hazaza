@@ -176,6 +176,7 @@ export class App {
       const news = on.filter((w) => !P.levels[`${w}-0`] && (P.known[w] || 0) < 3); for (const w of news) P.known[w] = (P.known[w] || 0) + 1; const t = news.map((w) => `<div>${WORLDS[w].rule}</div>`);
       if (keys && !t.length && (P.known.keys || 0) < 3) { P.known.keys = (P.known.keys || 0) + 1; t.push('<div>החיצים מזיזים אריח, אישור עובר לכפתורים</div>'); }
       if (t.length) save(); this.tipOf = { p, t: t.join('') };
+      if (!keys && !P.st.moves && this.mode !== 'journey') setTimeout(() => { if (this.play === p && !p.started && !p.done) p.solve().then((m) => { if (m?.length && this.play === p && !p.started && !p.view.dragging) p.view.showHint(m[0], true); }, () => {}); }, 700); // the very first board of all: a finger shows how, whatever mode it is
     }
     if (this.tipOf.t) { const e = el('div', 'tip', this.tipOf.t); e.dataset.inset = wide() ? 't' : 'b'; root.append(e); }
   }

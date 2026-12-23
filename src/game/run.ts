@@ -10,7 +10,9 @@ export type Mod = 'ice' | 'flip' | 'lock' | 'fuse' | 'gate';
 export interface RunEvent { t: 'time' | 'freeze' | 'row' | 'col' | 'tempo'; v: number; why?: string; cell?: number }
 export const MOD_NAME: Record<Mod, string> = { ice: 'קרח', flip: 'דו צדדי', lock: 'מנעול', fuse: 'פתיל', gate: 'שער' };
 
-export function wantedMoves(round: number) { return Math.min(44, 6 + round * 1.7 - Math.max(0, round - 10) * 0.6); }
+/** The first four boards are a warm-up a newcomer can finish: about 4, 6, 8 and 10 moves. */
+const WARM = 4;
+export function wantedMoves(round: number) { return round < WARM ? 4.5 + round * 1.9 : Math.min(44, 6 + round * 1.7 - Math.max(0, round - 10) * 0.6); }
 /** Only these upgrades change the boards themselves, so any other pick can use a board prepared in advance. */
 export const BOARD_UPS = ['small', 'gamble', 'head', 'skates', 'master', 'fire', 'gap2', 'gate', 'joker'];
 export const boardKey = (seed: number, round: number, ups: string[]) => `${seed}:${round}:${ups.filter((u) => BOARD_UPS.includes(u)).sort().join()}`;
@@ -29,7 +31,7 @@ export function boardSpec(seed: number, round: number, ups: string[]): { spec: S
   }
   let gaps = n('gap2') ? 2 : 1; if (mods.includes('ice') || mods.includes('flip')) gaps = Math.max(2, gaps);
   if (gaps > 1) want *= 0.82; // two gaps: shorter but wider boards
-  const spec: Spec = { w, h, gaps, lo: Math.max(2, Math.round(want - 1.5)), hi: Math.round(want + 1.5), nodes: 10000, tries: 8, joker: n('joker') };
+  const spec: Spec = { w, h, gaps, lo: Math.max(2, Math.round(want - 1.5)), hi: Math.round(want + 1.5), nodes: 10000, tries: 8, joker: n('joker') }; if (round < WARM && !mods.length) spec.steps = Math.round(want + r() * 1.4); // short walks do not loop back, so this many steps is this many moves
   if (mods.includes('ice')) spec.ice = 2 + (r() < 0.4 ? 1 : 0); if (mods.includes('flip')) spec.flip = 2; if (mods.includes('lock')) spec.lock = 1 + (round > 12 ? 1 : 0);
   if (mods.includes('fuse')) { spec.fuse = 1; spec.slack = Math.max(4, 9 - Math.floor(round / 6)) + n('fire') * 6; }
   if (mods.includes('gate') || n('gate')) spec.gates = [rowGate(w, 1)];
