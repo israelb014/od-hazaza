@@ -157,9 +157,11 @@ export class App {
   /** Outside the journey a rule may turn up before its lesson: say it in a few words, the first three times. */
   private tipOf: { p: Play; t: string } | null = null;
   private tip(root: HTMLElement) {
-    const p = this.play!; if (this.tipOf?.p !== p) {
-      const lv = p.sess.lv, q = lv.pieces, on = [q.some((x) => x.ice) && 2, q.some((x) => x.rail) && 3, q.some((x) => x.lock) && 4, q.some((x) => x.flip) && 5, q.some((x) => x.fuse) && 6, !!lv.gates?.length && 7].filter((x): x is number => !!x);
-      const news = on.filter((w) => !P.levels[`${w}-0`] && (P.known[w] || 0) < 3); for (const w of news) P.known[w] = (P.known[w] || 0) + 1; if (news.length) save(); this.tipOf = { p, t: news.map((w) => `<div>${WORLDS[w].rule}</div>`).join('') };
+    const p = this.play!, keys = ['key', 'pad'].includes(document.documentElement.dataset.in || ''); if (keys && !this.hudFocus) p.view.showCursor(true); if (this.tipOf?.p !== p) {
+      const lv = p.sess.lv, q = lv.pieces, on = [q.some((x) => x.ice) && 2, q.some((x) => x.rail) && 3, q.some((x) => x.lock) && 4, q.some((x) => x.flip) && 5, q.some((x) => x.fuse) && 6, !!lv.gates?.length && 7].filter((x): x is number => !!x && (this.mode === 'daily' || this.mode === 'run'));
+      const news = on.filter((w) => !P.levels[`${w}-0`] && (P.known[w] || 0) < 3); for (const w of news) P.known[w] = (P.known[w] || 0) + 1; const t = news.map((w) => `<div>${WORLDS[w].rule}</div>`);
+      if (keys && !t.length && (P.known.keys || 0) < 3) { P.known.keys = (P.known.keys || 0) + 1; t.push('<div>החיצים מזיזים אריח, אישור עובר לכפתורים</div>'); }
+      if (t.length) save(); this.tipOf = { p, t: t.join('') };
     }
     if (this.tipOf.t) { const e = el('div', 'tip', this.tipOf.t); e.dataset.inset = wide() ? 't' : 'b'; root.append(e); }
   }
@@ -168,7 +170,7 @@ export class App {
     const a = el('div', goal ? 'hud a g' : 'hud a'); a.dataset.inset = 'a'; const pause = btn('key', 'הפסקה', 'pause', () => this.pause()); const mid = el('div', 'mid', `<h2>${title}</h2>${rule ? `<div class="rule">${rule}</div>` : ''}`); const lim = el('div', 'lims'); if (stars) mid.append(lim); const cnt = el('div', 'count', '<span class="n num"></span><span class="l">מהלכים</span>'); a.append(pause, mid);
     if (goal) { const c = document.createElement('canvas'); const k = wide() ? Math.min(150, innerHeight * 0.2) : 62; const s = Math.max(goal.width, goal.height); const W = (goal.width / s) * k, H = (goal.height / s) * k; const dpr = Math.min(3, devicePixelRatio || 1); c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px'; const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(goal, 0, 0, c.width, c.height); c.className = 'goal'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'כך נראה הלוח הפתור'); a.append(c); }
     const calm = this.mode === 'calm'; if (!calm) a.append(cnt); const b = el('div', 'hud b'); b.dataset.inset = 'b';
-    const key = (n: string, ic: string, f: () => void, first = false) => { const x = btn('key', n, ic, () => { f(); }, first); x.append(el('small', '', n)); return x; }; const un = key('ביטול', 'undo', () => this.undo(), true), hi = key('רמז', 'hint', () => this.hint()), re = key('מהתחלה', 'restart', () => this.restart()); hi.dataset.hint = '1'; b.append(re, un, hi); root.append(a, b); if (this.mode === 'daily') this.tip(root); host.prepend(root);
+    const key = (n: string, ic: string, f: () => void, first = false) => { const x = btn('key', n, ic, () => { f(); }, first); x.append(el('small', '', n)); return x; }; const un = key('ביטול', 'undo', () => this.undo(), true), hi = key('רמז', 'hint', () => this.hint()), re = key('מהתחלה', 'restart', () => this.restart()); hi.dataset.hint = '1'; b.append(re, un, hi); root.append(a, b); this.tip(root); host.prepend(root);
     const time = el('div', 'rule num'); if (this.mode === 'classic') mid.append(time); const n = cnt.querySelector('.n')!;
     const upd = () => { n.textContent = String(p.moves); un.toggleAttribute('disabled', !p.sess.canUndo); re.toggleAttribute('disabled', !p.sess.steps); if (stars) { const [t3, t2] = p.limits; lim.innerHTML = `<span class="${p.moves > t3 || p.hints ? 'off' : ''}">${starRow(3)}<span class="num">${t3}</span></span><span class="${p.moves > t2 ? 'off' : ''}">${starRow(2)}<span class="num">${t2}</span></span>`; } if (this.mode === 'classic') time.textContent = fmtTime(p.sess.ms); };
     this.hud = { root, upd }; upd(); this.pad = { l: 12, r: 12, t: 12, b: 12 }; this.insets();
