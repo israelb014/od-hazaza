@@ -36,6 +36,7 @@ export interface Level {
   opt?: number;        // best known solution length
   proven?: boolean;    // opt is optimal
   sol?: string;        // the solution, packed
+  pic?: string;        // painted board: which illustration
 }
 export interface State { c: Uint8Array; t: number; dead: boolean }
 export interface Move { cell: number; dir: number; dist: number }

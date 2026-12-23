@@ -50,6 +50,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:900;margin:0;line-height:1}
 .lims{display:flex;justify-content:center;gap:14px;margin-top:8px;font:900 19px/1 var(--serif)}
 .lims span{display:flex;align-items:center;gap:4px;color:var(--ink);transition:opacity .3s}
 .lims span.off{opacity:.34;text-decoration:line-through}
+@media (max-aspect-ratio:1/1){.hud.a.g .lims{flex-direction:column;align-items:center;gap:4px;font-size:17px;margin-top:5px}.hud.a.g .mid h2{font-size:23px;white-space:nowrap}.hud.a.g{gap:8px}.hud.a.g .count{min-width:62px}}
 .stars{display:inline-flex;gap:1px;direction:ltr;color:var(--acc)}
 .stars .i{width:17px;height:17px;fill:currentColor}
 /* clock */

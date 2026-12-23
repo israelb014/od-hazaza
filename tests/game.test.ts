@@ -17,6 +17,7 @@ describe('journey', () => {
     w.forEach((lv, l) => { const sol = Board.unpackMoves(lv.sol!); expect(sol.length, `${i + 1}-${l + 1}`).toBe(lv.opt); expect(verify(lv, sol), `${i + 1}-${l + 1}`).toBe(true); const b = new Board(lv); expect(b.solved(b.initial())).toBe(false); });
     expect(new Set(w.map((lv) => lv.start.join())).size).toBe(20);
   }); });
+  it('all 160 levels are here, each with a proven shortest solution', () => { expect(worlds.filter(Boolean).length).toBe(8); expect(worlds.flat().every((lv) => lv?.proven)).toBe(true); });
   it('three stars at the best known length, one star always', () => { expect(starsFor(10, 10)).toBe(3); expect(starsFor(999, 10)).toBe(1); });
 });
 describe('one more', () => {
