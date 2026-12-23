@@ -31,6 +31,11 @@ function turnIcon(g: G, s: number, lw = 0.05, r = 0.19) {
   for (const k of [0, Math.PI]) { g.save(); g.rotate(k); g.beginPath(); g.arc(0, 0, s * r, -2.7, -0.55); g.stroke(); g.translate(s * r * Math.cos(-0.45), s * r * Math.sin(-0.45)); g.rotate(1.15); g.beginPath(); g.moveTo(s * 0.075, 0); g.lineTo(-s * 0.05, -s * 0.085); g.lineTo(-s * 0.05, s * 0.085); g.closePath(); g.fill(); g.restore(); }
   g.restore();
 }
+export function snowIcon(g: G, x: number, y: number, r: number) {
+  g.save(); g.translate(x, y); g.lineWidth = r * 0.26; g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r); g.moveTo(-r * 0.34, -r * 0.88); g.lineTo(0, -r * 0.54); g.lineTo(r * 0.34, -r * 0.88); g.stroke(); }
+  g.restore();
+}
 /** Two rails and sleepers along a straight or a curve. */
 function rail(g: G, m: number, s: number) {
   const gap = 0.105 * s, wd = 0.052 * s, c = s / 2;
@@ -63,10 +68,11 @@ export function pieceFace(p: Piece, back: boolean): Face {
       if (p.key) { num(g, label, s, 0.42, 0.52); keyIcon(g, s * 0.5, s * 0.80, s * 0.075); }
       else if (p.lock) num(g, label, s, 0.37, 0.58); // the bar lies under the number
       else if (p.fuse) num(g, label, s, 0.6, 0.62, 0.45); // the countdown sits above it
-      else num(g, label, s, 0.5, mask ? 0.3 : 0.74);
+      else num(g, label, s, (p.flip || p.ice) && !mask && label.length > 1 ? 0.45 : 0.5, mask ? 0.3 : (p.flip || p.ice) && label.length > 1 ? 0.66 : 0.74);
     } else if (back && !mask) { if (p.label) { turnIcon(g, s, 0.045, 0.31); num(g, p.label, s, 0.5, 0.42); } else turnIcon(g, s); }
     else if (p.key) keyIcon(g, s * 0.5, s * 0.5, s * 0.15);
-    if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.64, s * 0.64); turnIcon(g, s * 0.34, 0.075); g.restore(); }
+    if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.65, s * 0.65); turnIcon(g, s * 0.34, 0.075); g.restore(); }
+    if (p.ice && !p.lock && !mask && label) snowIcon(g, s * (p.flip ? 0.17 : 0.83), s * 0.83, s * 0.082);
     if (p.bolt) for (const [x, y] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]]) { g.beginPath(); g.arc(x * s, y * s, s * 0.052, 0, 7); g.fill(); }
   } };
 }

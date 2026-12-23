@@ -4,7 +4,7 @@ import { Board, EMPTY, WALL, ID, FACE, FLAG, State, Move, DX, DY, opp, Level, pu
 import { Stage } from './stage';
 import { slabGeometry, frameGeometry } from './geo';
 import { surfaceMaterial, SurfMat } from './material';
-import { Atlas, pieceFace, FACE_FONT } from './atlas';
+import { Atlas, pieceFace, FACE_FONT, snowIcon } from './atlas';
 import type { Theme } from '../data/themes';
 
 export const TILE = 0.955, TH = 0.3, FRAME = 0.42, FRAME_H = 0.36;
@@ -17,7 +17,7 @@ interface Tile {
   x: number; z: number; vx: number; vz: number; y: number; vy: number;
   q: Way[]; seq: number; held: boolean; hx: number; hz: number; hox: number; hoz: number;
   glow: number; glowT: number; shake: number; hop: number; faceUp: boolean;
-  bands?: THREE.Group; bandK: number; fuse?: { mesh: THREE.Mesh; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; n: number; out: number };
+  home?: THREE.Mesh; bands?: THREE.Group; bandK: number; fuse?: { mesh: THREE.Mesh; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; n: number; out: number };
   rail: number; bounce: number; dir: number;
 }
 export interface BoardEvents {
@@ -189,6 +189,7 @@ export class BoardView {
     if (this.lv.gates?.length) { t.twinMat = mat; t.twin = new THREE.Mesh(geo, mat); t.twin.visible = false; t.twin.castShadow = t.twin.receiveShadow = true; this.root.add(t.twin); }
     if (p.lock) this.addBands(t);
     if (p.fuse) this.addFuse(t);
+    if (p.ice && this.opts.pic) this.addFlake(t);
     this.tiles.push(t);
     this.disposables.push(mat);
   }
@@ -209,6 +210,19 @@ export class BoardView {
     const pg = new THREE.CircleGeometry(0.175, 40); pg.rotateX(-Math.PI / 2); const pm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true });
     const m = new THREE.Mesh(pg, pm); m.position.set(0.275, TH / 2 + 0.012, -0.275); t.mesh.add(m);
     t.fuse = { mesh: m, g: cv.getContext('2d')!, tex, n: -1, out: 0 }; this.disposables.push(tex, pg, pm);
+  }
+  /** On a painted tile the frost itself is hard to see, so a frozen one wears a badge. */
+  private addFlake(t: Tile) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d')!; g.fillStyle = '#0c3a58'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.strokeStyle = '#dff3ff'; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.stroke(); snowIcon(g, 64, 64, 38);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const pg = new THREE.CircleGeometry(0.12, 36); pg.rotateX(-Math.PI / 2); const pm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true });
+    const m = new THREE.Mesh(pg, pm); m.position.set(0.3, TH / 2 + 0.012, 0.3); t.mesh.add(m); this.disposables.push(tex, pg, pm);
+  }
+  /** A light line with a dark edge, readable on any material: marks a tile that is home. */
+  private ringTex: THREE.CanvasTexture | null = null;
+  private ring(t: Tile) {
+    if (!this.ringTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d')!; for (const [c, w] of [['#1a0f06', 17], ['#ffd98a', 8]] as [string, number][]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.roundRect(17, 17, 222, 222, 26); g.stroke(); } this.ringTex = new THREE.CanvasTexture(cv); this.ringTex.colorSpace = THREE.SRGBColorSpace; this.ringTex.anisotropy = 4; this.disposables.push(this.ringTex); }
+    const pg = new THREE.PlaneGeometry(0.86, 0.86); pg.rotateX(-Math.PI / 2); const pm = new THREE.MeshBasicMaterial({ map: this.ringTex, transparent: true, depthWrite: false, toneMapped: false }); this.disposables.push(pg, pm);
+    const m = new THREE.Mesh(pg, pm); m.position.y = TH / 2 + 0.008; t.mesh.add(m); return m;
   }
   private drawFuse(t: Tile, n: number, max: number, out: boolean) {
     const f = t.fuse!; if (f.n === (out ? -2 : n)) return; f.n = out ? -2 : n;
@@ -515,7 +529,7 @@ export class BoardView {
       // light
       const home = p.home && this.board.isHome(t.cell, t.v) ? 1 : 0;
       const g = t.glow * 0.9 + t.glowT * 0.55; const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g);
-      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * 0.20 + (p.key ? 0.05 : 0) + (this.xray && home ? 0.42 : 0));
+      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * 0.20 + (p.key ? 0.05 : 0) + (this.xray && home ? 0.2 : 0)); if (this.xray && home && !t.home) t.home = this.ring(t); if (t.home) t.home.visible = this.xray && !!home;
       if (p.fuse) { const out = !!(t.v & FLAG); const heat = out ? 0 : 0.35 + 0.65 * clamp01(1 - (p.fuse - st.t) / p.fuse); const cur = u.uEmber.value as number; const next = cur + (heat - cur) * (1 - Math.exp(-dt * 5)); u.uEmber.value = next; if (Math.abs(next - heat) > 0.01) live = true; }
       if (t.bands) { const open = t.v & FLAG ? 0 : 1; if (Math.abs(t.bandK - open) > 0.003) { t.bandK += (open - t.bandK) * (1 - Math.exp(-dt * 9)); live = move = true; } else t.bandK = open; const k = t.bandK; t.bands.visible = k > 0.02; t.bands.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); t.bands.rotation.y = (1 - k) * 1.6; t.bands.position.y = (1 - k) * 0.12; }
     }
