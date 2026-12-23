@@ -1,0 +1,324 @@
+// Screens and modes.
+import { Stage, Quality } from '../view/stage';
+import { TrayMenu, TrayItem } from '../view/tray';
+import { FRAME } from '../view/board';
+import { THEMES, themeById, Theme } from '../data/themes';
+import { ACHIEVEMENTS, SOUND_UNLOCKS, THEME_UNLOCKS, WORLDS, allStars, levelOpen, worldDone, worldOpen, worldStars } from '../data/meta';
+import LEVELS from '../data/levels.json';
+import { PICTURES, drawPicture } from '../view/pictures';
+import { Level, Board, ID, EMPTY, WALL } from '../core/engine';
+import { job } from '../core/pool';
+import { Session, SessionSave } from '../core/session';
+import { audio, Mat } from '../audio/audio';
+import { P, save, saveNow, exportCode, importCode, wipe, Resume } from './save';
+import { Play } from './play';
+import { Run, Mod, MOD_NAME, RunSave, BOARD_UPS, boardKey } from './run';
+import { upgradeById } from './upgrades';
+import { DAILY_NAMES, dailyKind, fmtTime, today } from './modes';
+import { VERSION, PAGES, buzz, checkForUpdate, exitApp, onBackButton, openUrl, params, platform, Offer } from './platform';
+import { Act, focusEl, initInput, lastInput, moveFocus } from '../ui/input';
+import { $ui, btn, el, starRow, toast } from '../ui/dom';
+import { icon } from '../ui/icons';
+
+const LV = LEVELS as unknown as (Level[] | null)[];
+const worldReady = (w: number) => !!LV[w];
+const wide = () => innerWidth >= innerHeight;
+interface Layer { el: HTMLElement; back?: () => void; act?: (a: Act) => boolean }
+const heb = (n: number) => n.toLocaleString('en-US');
+
+export class App {
+  stage: Stage; private layers: Layer[] = []; private menu: TrayMenu | null = null; play: Play | null = null; run: Run | null = null;
+  private redraw: (() => void) | null = null; private hud: { root: HTMLElement; upd: () => void } | null = null; private hudFocus = false; private offer: Offer | null = null; private mode = ''; private nextRun: { seed: number; b: Promise<{ lv: Level; mods: Mod[] }> } | null = null; private token = 0;
+  constructor(canvas: HTMLCanvasElement) {
+    this.stage = new Stage(canvas); this.applySettings();
+    const c = canvas;
+    c.addEventListener('pointerdown', (e) => { audio.unlock(); if (this.layers.length > 1) return; this.leaveHud(); if (this.play?.view.pointerDown(e.clientX, e.clientY, e.pointerId)) { try { c.setPointerCapture(e.pointerId); } catch { /* already gone */ } } });
+    c.addEventListener('pointermove', (e) => { const l = e.getCoalescedEvents?.() || []; const z = l[l.length - 1] || e; this.play?.view.pointerMove(z.clientX, z.clientY, e.pointerId); });
+    c.addEventListener('pointerup', (e) => this.play?.view.pointerUp(e.pointerId)); c.addEventListener('pointercancel', (e) => this.play?.view.pointerUp(e.pointerId, true));
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('pointerdown', () => audio.unlock(), true); addEventListener('keydown', () => audio.unlock(), true);
+    initInput((a) => this.act(a)); onBackButton(() => this.act('back'));
+    let rt = 0; let was = wide(); addEventListener('resize', () => { clearTimeout(rt); rt = window.setTimeout(() => { if (wide() !== was) { was = wide(); this.redraw?.(); } this.insets(); }, 60); this.insets(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); saveNow(); if (this.run && this.play && !this.play.done && this.layers.length === 1) this.pause(); } }); addEventListener('pagehide', () => { this.persist(); saveNow(); });
+    this.stage.add((dt) => { this.tick(dt); return false; }); let last = performance.now(); setInterval(() => { const n = performance.now(); this.clock((n - last) / 1000); last = n; }, 50);
+    setInterval(() => { if (this.play?.started && !this.play.done) { this.persist(); save(); } }, 4000);
+    checkForUpdate((o) => { this.offer = o; if (!this.play) this.showOffer(); });
+  }
+  applySettings() {
+    const s = P.set; audio.sfxOn = s.sfx; audio.musicOn = s.music; audio.sfxVol = s.sfxVol; audio.musicVol = s.musicVol; audio.levels(); this.stage.reduced = s.reduced; document.documentElement.classList.toggle('reduced', s.reduced);
+    const q = params.get('quality') as Quality | null; const weak = (navigator.hardwareConcurrency || 8) <= 4; this.stage.autoQuality = s.quality === 'auto' && !q; const want: Quality = q || (s.quality === 'auto' ? (weak ? 'mid' : 'high') : s.quality); if (want !== this.stage.quality) this.stage.setQuality(want);
+  }
+  private accent(t: Theme) { const r = document.documentElement.style; r.setProperty('--acc', t.accent); r.setProperty('--bg', t.bg); document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.bg); }
+  private song(t: Theme) { audio.setSong(P.set.song >= 0 ? P.set.song : t.music); audio.setMaterial(this.soundOf(t)); }
+  private soundOf(t: Theme): Mat { return P.set.sound === 'auto' ? t.sound : (P.set.sound as Mat); }
+
+  // ---------- layers and input ----------
+  private clear() { this.token++; this.menu?.dispose(); this.menu = null; if (this.play) { this.play.dispose(); this.play = null; } this.run = null; this.hud = null; this.hudFocus = false; $ui().replaceChildren(); this.layers = []; audio.energy = 0; }
+  private push(cls: string, back?: () => void, act?: Layer['act']): HTMLElement { const e = el('div', 'layer ' + cls); $ui().append(e); this.layers.push({ el: e, back, act }); return e; }
+  private pop() { const l = this.layers.pop(); l?.el.remove(); }
+  private focusFirst() { const t = this.layers[this.layers.length - 1]; if (!t) return; const f = t.el.querySelector<HTMLElement>('.f[data-first]:not([disabled])') || t.el.querySelector<HTMLElement>('.f:not([disabled])'); if (f) f.focus({ preventScroll: true }); }
+  private leaveHud() { if (this.hudFocus) { this.hudFocus = false; (document.activeElement as HTMLElement)?.blur?.(); } }
+  act(a: Act) {
+    audio.unlock(); if (a === 'full') { this.fullscreen(); return; } const top = this.layers[this.layers.length - 1]; if (!top) return; if (top.act?.(a)) return;
+    const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right'; const play = this.play;
+    if (play && this.layers.length === 1) {
+      const v = play.view; if (this.sheet) { if (dir) { moveFocus(this.sheet, a); return; } if (a === 'ok') { this.click(); return; } if (a === 'back' || a === 'pause') { this.sheet.querySelector<HTMLElement>('[data-back]')?.click(); return; } }
+      if (v.selecting) { if (dir) v.selMove({ right: 0, down: 1, left: 2, up: 3 }[a]); else if (a === 'ok') v.selOk(); else if (a === 'back') { v.select(null); this.pickTool = null; this.hud?.upd(); } return; }
+      if (this.hudFocus) { if (dir) { if (moveFocus(this.hud!.root, a)) audio.ui('move'); return; } if (a === 'ok') { this.click(); return; } if (a === 'back' || a === 'hold') { this.leaveHud(); v.showCursor(true); return; } }
+      if (dir) { v.arrow({ right: 0, down: 1, left: 2, up: 3 }[a]); return; }
+      if (a === 'gap') { v.nextBlank(); audio.ui('move'); return; } if (a === 'ok') { if (v.nextBlank()) audio.ui('move'); else this.enterHud(); return; } if (a === 'hold') { this.enterHud(); return; }
+      if (a === 'undo') { this.undo(); return; } if (a === 'restart') { this.restart(); return; } if (a === 'hint') { this.hint(); return; } if (a === 'back' || a === 'pause') { this.pause(); return; }
+      return;
+    }
+    if (dir) { const s = document.activeElement as HTMLInputElement; if (s?.dataset.adj && (a === 'left' || a === 'right')) { s.dispatchEvent(new CustomEvent('adj', { detail: a === 'left' ? 1 : -1 })); return; } if (moveFocus(top.el, a)) audio.ui('move'); return; }
+    if (a === 'ok') this.click(); else if (a === 'back' || a === 'pause') { if (top.back) { audio.ui('back'); top.back(); } }
+  }
+  private click() { const e = document.activeElement as HTMLElement; if (e && e.classList.contains('f')) e.click(); else this.focusFirst(); }
+  private enterHud() { if (!this.hud) return; this.hudFocus = true; this.play?.view.showCursor(false); focusEl(this.hud.root.querySelector<HTMLElement>('.f[data-first]:not([disabled])') || this.hud.root.querySelector<HTMLElement>('.f:not([disabled])')); }
+  fullscreen() { if (platform() === 'desktop') window.desktop.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
+
+  // ---------- framing ----------
+  private pad = { l: 14, r: 14, t: 14, b: 14 };
+  private insets() {
+    const cut = window.__ibInsets || { l: 0, r: 0, t: 0, b: 0 }; const r = document.documentElement.style; if (window.__ibInsets) { r.setProperty('--sl', cut.l + 'px'); r.setProperty('--sr', cut.r + 'px'); r.setProperty('--st', cut.t + 'px'); r.setProperty('--sb', cut.b + 'px'); }
+    const p = { ...this.pad }; const W = innerWidth, H = innerHeight;
+    for (const e of document.querySelectorAll<HTMLElement>('[data-inset]')) { const q = e.getBoundingClientRect(); if (!q.width) continue; const s = e.dataset.inset; if (wide()) { if (s === 'a') p.r = Math.max(p.r, W - q.left + 18); else if (s === 'b') p.l = Math.max(p.l, q.right + 18); else if (s === 't') p.t = Math.max(p.t, q.bottom + 14); } else { if (s === 'a' || s === 't') p.t = Math.max(p.t, q.bottom + 14); else if (s === 'b') p.b = Math.max(p.b, H - q.top + 16); } }
+    p.l = Math.max(p.l, cut.l + 10); p.r = Math.max(p.r, cut.r + 10); p.t = Math.max(p.t, cut.t + 10); p.b = Math.max(p.b, cut.b + 10); this.stage.setInsets(p, true);
+  }
+
+  // ---------- menus ----------
+  home() {
+    this.clear(); P.active = undefined; save(); this.redraw = () => this.home(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const e = this.push('', () => this.exit());
+    const b = el('div', 'brand', '<h1>עוד הזזה</h1>'); b.dataset.inset = 'a'; e.append(b); const w = wide(); const best = P.best.round; const run = P.resume.run as { run: RunSave } | undefined;
+    const day = today(), dd = P.daily[day]; const wNow = Math.max(0, Array.from({ length: 8 }, (_, i) => i).filter((i) => worldReady(i) && worldOpen(P, i)).pop() || 0);
+    const it: TrayItem[] = [
+      { id: 'run', title: 'עוד אחד', sub: run ? `ממשיכים מסיבוב ${run.run.round + 1}` : best ? `השיא: סיבוב ${best}` : 'לוחות קצרים נגד השעון', icon: 'play', x: w ? 2 : 1, y: 0, w: 2, h: 2, first: true },
+      { id: 'journey', title: 'מסע', sub: `${WORLDS[wNow].name}, ${allStars(P)} כוכבים`, icon: 'path', x: w ? 0 : 1, y: w ? 0 : 2, w: 2, h: 1 },
+      { id: 'daily', title: 'יומי', sub: dd ? 'נפתר' : DAILY_NAMES[dailyKind(day)], icon: dd ? 'check' : 'calendar', x: w ? 1 : 0, y: w ? 1 : 0, w: 1, h: 1 }, { id: 'classic', title: 'קלאסי', icon: 'grid', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'calm', title: 'רגוע', icon: 'leaf', x: w ? 3 : 0, y: 2, w: 1, h: 1 }, { id: 'box', title: 'אוסף', icon: 'trophy', x: w ? 2 : 2, y: w ? 2 : 3, w: 1, h: 1 }, { id: 'set', title: 'הגדרות', icon: 'gear', x: 1, y: w ? 2 : 3, w: 1, h: 1 },
+    ];
+    this.pad = w ? { l: 20, r: 20, t: 20, b: 20 } : { l: 14, r: 14, t: 14, b: 40 };
+    this.menu = new TrayMenu(this.stage, t, w ? 4 : 3, w ? 3 : 4, it, e, (id) => { audio.ui('open'); buzz('tick'); ({ run: () => this.startRun(!!P.resume.run), journey: () => this.worlds(), daily: () => this.daily(), classic: () => this.classicMenu(), calm: () => this.calm(true), box: () => this.collection(), set: () => this.settings() } as Record<string, () => void>)[id]?.(); });
+    if (this.offer) { const o = this.offer; const f = el('div', 'foot'); f.append(btn('btn', o.version ? `גרסה ${o.version}: ${o.label}` : o.label, 'download', () => this.applyOffer())); f.style.pointerEvents = 'none'; e.append(f); if (!w) f.dataset.inset = 'b'; }
+    this.insets(); this.focusFirst(); if (!this.nextRun) this.prepRun();
+  }
+  private exit() { if (platform() === 'web') return; const e = this.push('', () => { this.pop(); this.focusFirst(); }); const v = el('div', 'veil'), p = el('div', 'panel'); p.append(el('h2', '', 'לצאת מהמשחק?'), btn('btn main', 'להישאר', null, () => { this.pop(); this.focusFirst(); }, true), btn('btn', 'יציאה', 'exit', () => { saveNow(); exitApp(); })); v.append(p); e.append(v); this.focusFirst(); }
+  private showOffer() { if (this.menu && this.redraw && this.layers.length === 1 && document.querySelector('.brand')) this.home(); }
+  private applyOffer() { const o = this.offer; if (!o) return; saveNow(); toast(o.busy, 8000); o.apply().catch(() => toast('העדכון לא הצליח. אפשר להוריד מדף ההורדות', 5000, () => openUrl(PAGES + 'download/'))); }
+  private head(title: string, back: () => void, sum = '') { const h = el('div', 'head'); h.append(btn('key', 'חזרה', 'back', () => { audio.ui('back'); back(); }), el('h2', '', title)); if (sum) h.append(el('div', 'sum', sum)); return h; }
+
+  worlds() {
+    this.clear(); P.active = undefined; this.redraw = () => this.worlds(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const back = () => this.home(); const e = this.push('', back); const h = this.head('מסע', back, `<span class="num">${allStars(P)}</span>${icon('star')}`); h.dataset.inset = 't'; e.append(h); const w = wide(); let first = 0; for (let i = 0; i < 8; i++) if (worldReady(i) && worldOpen(P, i)) first = i;
+    const it: TrayItem[] = WORLDS.map((d, i) => { const open = worldReady(i) && worldOpen(P, i); return { id: String(i), title: d.name, sub: !worldReady(i) ? 'בגרסה הבאה' : open ? `${worldStars(P, i)} מתוך 60` : `עוד ${10 - worldDone(P, i - 1)} שלבים`, icon: open ? d.icon : 'lock', x: w ? i % 4 : i % 2, y: w ? Math.floor(i / 4) : Math.floor(i / 2), w: 1, h: 1, theme: themeById(d.theme), off: !open, first: i === first }; });
+    this.pad = { l: 18, r: 18, t: 14, b: 22 }; this.menu = new TrayMenu(this.stage, t, w ? 4 : 2, w ? 2 : 4, it, e, (id) => { audio.ui('open'); this.world(+id); }); this.insets(); this.focusFirst();
+  }
+  world(w: number) {
+    this.clear(); this.redraw = () => this.world(w); const d = WORLDS[w], t = themeById(d.theme); this.accent(t); this.song(t); const back = () => this.worlds(); const e = this.push('', back); const h = this.head(d.name, back, `<span class="num">${worldStars(P, w)}</span>${icon('star')}`); h.dataset.inset = 't'; e.append(h); const f = el('div', 'foot', d.rule); if (!wide()) f.dataset.inset = 'b'; else f.style.display = 'none'; e.append(f);
+    const W = wide() ? 5 : 4; const it: TrayItem[] = []; let last = 0; for (let l = 0; l < 20; l++) if (levelOpen(P, w, l)) { last = l; it.push({ id: String(l), title: `שלב ${l + 1}`, num: String(l + 1), stars: P.levels[`${w}-${l}`]?.s || 0, x: l % W, y: Math.floor(l / W), w: 1, h: 1, aria: `שלב ${l + 1}, ${P.levels[`${w}-${l}`]?.s || 0} כוכבים` }); }
+    it[it.length - 1].first = true; void last; this.pad = { l: 14, r: 14, t: 14, b: 18 }; this.menu = new TrayMenu(this.stage, t, W, 20 / W, it, e, (id) => { audio.ui('open'); this.level(w, +id); }, { ghosts: true }); this.insets(); this.focusFirst();
+  }
+
+  // ---------- journey ----------
+  level(w: number, l: number, from?: Extract<Resume, { mode: 'journey' }>) {
+    const r = from || (P.resume.journey as Extract<Resume, { mode: 'journey' }> | undefined); const res = r && r.mode === 'journey' && r.w === w && r.l === l ? r : null; const prev = this.play && this.mode === 'journey' ? this.play : null; if (prev) { this.play = null; prev.dispose(true); } this.clear(); this.mode = 'journey'; this.cur = { w, l };
+    const lv = res ? res.s.lv : LV[w]![l]; const d = WORLDS[w], t = themeById(d.theme); this.accent(t); this.song(t); const isPic = w === 1; const pic = isPic ? this.pic(PICTURES[l % PICTURES.length].id, lv.w, lv.h) : null; const back = () => this.world(w);
+    const p = this.play = new Play(this.stage, lv, t, { changed: () => this.hud?.upd(), firstMove: () => p.view.clearHint(), burnt: () => this.burnt(), solved: () => this.wonLevel(w, l) }, { from: res?.s, pic, labels: !isPic, ghosts: !isPic, sound: P.set.sound === 'auto' ? undefined : this.soundOf(t) }); p.hints = res?.hints || 0; if (prev) p.view.enter();
+    this.push('', () => this.pause()); this.redraw = () => { this.buildHud(l === 19 ? `${d.name}, מאסטר` : `${d.name} ${l + 1}`, l < 2 || (l === 19) ? '' : '', true, isPic ? pic : this.needsGoal(lv) ? this.goalPic(lv) : null); }; this.redraw(); this.after = back;
+    if (l === 0 && !res && !p.started) this.demo();
+  }
+  /** First level of a world teaches by showing: a touch glides along the answer until the player moves. */
+  private demo() { const p = this.play!; const plan = Board.unpackMoves(p.sess.lv.sol!); if (plan[0]) setTimeout(() => { if (this.play === p && !p.done && !p.started) p.view.showHint(plan[0], true); }, 500); const o = p.hooks.changed; p.hooks.changed = () => { o(); if (p.done || this.play !== p) return; p.solve().then((m) => { if (m?.length && this.play === p && !p.done && !p.view.dragging) p.view.showHint(m[0], true); }); }; }
+  private needsGoal(lv: Level) { return !lv.tracks && lv.pieces.some((q, i) => q.home && q.home[0] >= 0 && q.home[0] !== i); }
+  private after: () => void = () => this.home();
+  private wonLevel(w: number, l: number) {
+    const p = this.play!; const k = `${w}-${l}`, s = p.stars, old = P.levels[k]; if (s === 3 && (old?.s || 0) < 3) P.st.three++; P.levels[k] = { s: Math.max(s, old?.s || 0), m: Math.min(p.moves, old?.m ?? 1e9), ms: Math.min(p.sess.ms, old?.ms ?? 1e9) }; delete P.resume.journey; saveNow(); if (l + 1 < 20) { /* next board is already on disk */ }
+    this.celebrate(() => this.sheetWin(s, `${p.moves === 1 ? 'מהלך <b>אחד</b>' : `<b class="num">${p.moves}</b> מהלכים`}. הכי קצר: <b class="num">${p.opt}</b>`, l < 19 ? 'השלב הבא' : worldReady(w + 1) ? 'העולם הבא' : 'חזרה למסע', () => (l < 19 ? this.level(w, l + 1) : worldReady(w + 1) ? this.level(w + 1, 0) : this.worlds()), () => { p.restart(); }, () => this.world(w), old && s <= old.s ? '' : ''));
+  }
+  private sheet: HTMLElement | null = null;
+  private celebrate(then: () => void) {
+    const p = this.play!; this.leaveHud(); setTimeout(() => { if (this.play !== p) return; audio.solve(this.run ? this.run.streak : 0); buzz('big'); let went = false; const go = () => { if (went || this.play !== p) return; went = true; off(); then(); }; const skip = (e: Event) => { if (e.type === 'keydown' && (e as KeyboardEvent).repeat) return; p.view.skipCelebration(); }; const off = () => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); }; addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true); p.view.celebrate().then(go); }, 150);
+  }
+  private sheetWin(stars: number | null, info: string, next: string, onNext: () => void, onAgain: (() => void) | null, onBack: () => void, extra = '') {
+    this.checkAch(); const s = this.sheet = el('div', 'sheet'); const close = (f: () => void) => () => { audio.ui('ok'); s.remove(); this.sheet = null; f(); this.insets(); };
+    if (stars !== null) { s.append(el('div', 'big3', [0, 1, 2].map((i) => icon('star', i < stars ? 'on' : '')).join(''))); for (let i = 0; i < stars; i++) setTimeout(() => audio.star(i), i * 120 + 60); }
+    s.append(el('div', 'res', info + extra)); const r = el('div', 'rowb'); r.append(btn('btn main', next, null, close(onNext), true)); if (onAgain) { const a = btn('btn', 'שוב', 'restart', close(onAgain)); r.append(a); } s.append(r); const b = btn('btn flat', 'לתפריט', null, close(onBack)); b.dataset.back = '1'; s.append(b); this.layers[0].el.append(s); this.hud?.root.querySelectorAll<HTMLElement>('.hud.b').forEach((x) => (x.style.visibility = 'hidden')); (s.querySelector('.main') as HTMLElement).focus({ preventScroll: true });
+    if (!wide()) { this.pad.b = 14; const h = s.getBoundingClientRect().height; this.stage.setInsets({ ...this.stage.insets, b: Math.max(this.stage.insets.b, h - 20) }); }
+  }
+  private burnt() {
+    const p = this.play!; if (this.run) { setTimeout(() => { if (this.play !== p || !this.run) return; this.run.time = Math.max(0.1, this.run.time - 4); this.popAt('4-', null); p.restart(); }, 700); return; }
+    setTimeout(() => { if (this.play !== p || !p.sess.state.dead) return; const s = this.sheet = el('div', 'sheet'); const c = (f: () => void) => () => { s.remove(); this.sheet = null; f(); this.insets(); }; s.append(el('h2', '', 'הפתיל נגמר')); const r = el('div', 'rowb'); r.append(btn('btn main', 'ביטול מהלך', 'undo', c(() => p.undo()), true), btn('btn', 'מהתחלה', 'restart', c(() => p.restart()))); s.append(r); r.querySelectorAll('button')[1].dataset.back = '1'; this.layers[0].el.append(s); (r.firstChild as HTMLElement).focus({ preventScroll: true }); }, 650);
+  }
+
+  // ---------- in-game controls ----------
+  private pic(id: string, w: number, h: number) { return drawPicture(id, w, h); }
+  /** A small picture of the finished board, for goals that are not simply 1, 2, 3 in rows. */
+  private goalPic(lv: Level): HTMLCanvasElement { const c = el('canvas'); const S = 64; c.width = lv.w * S; c.height = lv.h * S; const g = c.getContext('2d')!; g.fillStyle = '#20140c'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; lv.pieces.forEach((q) => { if (!q.home || q.home[0] < 0) return; const x = (q.home[0] % lv.w) * S, y = Math.floor(q.home[0] / lv.w) * S; g.fillStyle = '#7b4a28'; g.beginPath(); g.roundRect(x + 3, y + 3, S - 6, S - 6, 8); g.fill(); g.fillStyle = '#ffe0a3'; g.font = '900 38px "Frank Ruhl Libre Variable"'; g.fillText(q.label || '', x + S / 2, y + S / 2 + 3); }); return c; }
+  private buildHud(title: string, rule: string, stars: boolean, goal: HTMLCanvasElement | null) {
+    const host = this.layers[0].el; this.hud?.root.remove(); const root = el('div'); const p = this.play!;
+    const a = el('div', 'hud a'); a.dataset.inset = 'a'; const pause = btn('key', 'הפסקה', 'pause', () => this.pause()); const mid = el('div', 'mid', `<h2>${title}</h2>${rule ? `<div class="rule">${rule}</div>` : ''}`); const lim = el('div', 'lims'); if (stars) mid.append(lim); const cnt = el('div', 'count', '<span class="n num"></span><span class="l">מהלכים</span>'); a.append(pause, mid);
+    if (goal) { const c = document.createElement('canvas'); const k = wide() ? Math.min(150, innerHeight * 0.2) : 62; const s = Math.max(goal.width, goal.height); const W = (goal.width / s) * k, H = (goal.height / s) * k; const dpr = Math.min(3, devicePixelRatio || 1); c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px'; const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(goal, 0, 0, c.width, c.height); c.className = 'goal'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'כך נראה הלוח הפתור'); a.append(c); }
+    const calm = this.mode === 'calm'; if (!calm) a.append(cnt); const b = el('div', 'hud b'); b.dataset.inset = 'b';
+    const key = (n: string, ic: string, f: () => void, first = false) => { const x = btn('key', n, ic, () => { f(); }, first); x.append(el('small', '', n)); return x; }; const un = key('ביטול', 'undo', () => this.undo(), true), hi = key('רמז', 'hint', () => this.hint()), re = key('מהתחלה', 'restart', () => this.restart()); b.append(re, un, hi); root.append(a, b); host.prepend(root);
+    const time = el('div', 'rule num'); if (this.mode === 'classic') mid.append(time); const n = cnt.querySelector('.n')!;
+    const upd = () => { n.textContent = String(p.moves); un.toggleAttribute('disabled', !p.sess.canUndo); re.toggleAttribute('disabled', !p.sess.steps); if (stars) { const [t3, t2] = p.limits; lim.innerHTML = `<span class="${p.moves > t3 || p.hints ? 'off' : ''}">${starRow(3)}<span class="num">${t3}</span></span><span class="${p.moves > t2 ? 'off' : ''}">${starRow(2)}<span class="num">${t2}</span></span>`; } if (this.mode === 'classic') time.textContent = fmtTime(p.sess.ms); };
+    this.hud = { root, upd }; upd(); this.pad = { l: 12, r: 12, t: 12, b: 12 }; this.insets();
+  }
+  undo() { const p = this.play; if (!p || p.done || this.sheet || p.paused) return; if (this.run && this.run.n('rewind') && p.sess.canUndo) { const t = p.sess.times[p.sess.times.length - 1]; const back = Math.max(0, Math.min(20, (p.sess.ms - t) / 1000)); if (p.undo()) { this.run.time = Math.min(this.run.cap, this.run.time + back); p.sess.ms = t; } return; } p.undo(); }
+  restart() { const p = this.play; if (!p || p.done || this.sheet || p.paused || !p.sess.steps) return; p.restart(); }
+  async hint() {
+    const p = this.play; if (!p || p.done || p.paused || this.sheet || p.busy) return; if (this.run) { if (this.run.toolsLeft.guide) this.tool('guide'); else toast('ב"עוד אחד" הרמז מגיע עם השדרוג מצפן'); return; }
+    const m = await p.solve(); if (this.play !== p || p.done) return; if (m === null) { toast('מכאן אין פתרון. כדאי לבטל מהלך'); audio.blocked(); return; } if (!m) { toast('לא נמצא רמז בזמן. נסה שוב אחרי מהלך'); return; }
+    p.hints++; P.st.hints++; p.view.showHint(m[0]); audio.ui('move'); this.hud?.upd();
+  }
+  pause() {
+    const p = this.play; if (!p || this.sheet || this.layers.length > 1) return; if (p.done) return; p.paused = true; p.view.pointerUp(-1); this.persist(); saveNow(); audio.ui('open'); const go = () => { this.pop(); p.paused = false; if (lastInput === 'key' || lastInput === 'pad') p.view.showCursor(true); };
+    const e = this.push('', go); const v = el('div', 'veil'), b = el('div', 'panel menu'); b.append(el('h2', '', 'הפסקה'), btn('btn main', 'ממשיכים', null, go, true));
+    b.append(btn('btn', 'מהתחלה', 'restart', () => { go(); if (this.run) { this.run.over = true; this.endRun(); } else p.restart(); }));
+    const tog = (k: 'sfx' | 'music', n: string, ic: string) => { const x = btn('btn' + (P.set[k] ? '' : ' flat'), '', ic, () => { P.set[k] = !P.set[k]; this.applySettings(); save(); lab(); }); const lab = () => { x.querySelector('span')!.textContent = `${n}: ${P.set[k] ? 'פועל' : 'כבוי'}`; x.classList.toggle('flat', !P.set[k]); }; lab(); return x; };
+    if (this.run) b.lastElementChild!.querySelector('span')!.textContent = 'סיום הריצה'; b.append(tog('sfx', 'צלילים', 'sound'), tog('music', 'מוזיקה', 'music'), btn('btn', this.run ? 'שמירה ויציאה' : 'יציאה', 'exit', () => { audio.ui('back'); this.persist(); const f = this.after; f(); })); v.append(b); e.append(v); this.focusFirst();
+  }
+
+  /** Remember the exact board, whatever happens next. */
+  persist() {
+    const p = this.play; if (!p) return; P.active = this.mode as Resume['mode']; if (this.run) { if (!this.run.over) P.resume.run = { mode: 'run', run: this.run.save(), s: p.done ? null : p.sess.save(), extra: { base: p.base, tools: this.run.toolsLeft, mods: this.run.mods, bt: this.run.boardTime } }; save(); return; } if (p.done || !p.started) return; const s = p.sess.save(); const m = this.mode; const c = this.cur;
+    if (m === 'journey') P.resume.journey = { mode: 'journey', w: +c.w!, l: +c.l!, s, hints: p.hints }; else if (m === 'daily') P.resume.daily = { mode: 'daily', day: String(c.day), s, hints: p.hints }; else if (m === 'classic') P.resume.classic = { mode: 'classic', s, race: !!c.race, hints: p.hints }; else if (m === 'calm') P.resume.calm = { mode: 'calm', s, pic: c.pic as string | null, hints: p.hints }; save();
+  }
+  private cur: { w?: number; l?: number; day?: string; race?: boolean; pic?: string | null } = {};
+
+  // ---------- one more ----------
+  private prepRun() { const seed = (Math.random() * 2 ** 31) | 0; this.nextRun = { seed, b: job({ t: 'run', seed, round: 0, ups: [] }) }; }
+  /** Boards made ahead of time in the worker. */
+  private ready = new Map<string, Promise<{ lv: Level; mods: Mod[] }>>();
+  private board(r: Run, extra: string[] = [], round = r.round) {
+    const ups = [...r.ups, ...extra], key = boardKey(r.seed, round, ups); const hit = this.ready.get(key); if (hit) return hit;
+    const b = job<{ lv: Level; mods: Mod[] }>({ t: 'run', seed: r.seed, round, ups }); this.ready.set(key, b); if (this.ready.size > 10) this.ready.delete(this.ready.keys().next().value!); return b;
+  }
+  runTheme(r: Run): Theme { const open = THEME_UNLOCKS.filter((u) => u.test(P)).map((u) => themeById(u.id)); const base = Math.max(0, open.findIndex((t) => t.id === P.set.theme)); return open[(base + Math.floor(r.round / 6)) % open.length]; }
+  async startRun(resume = false) {
+    const sv = P.resume.run as Extract<Resume, { mode: 'run' }> | undefined; this.clear(); const tk = this.token; this.mode = 'run'; this.after = () => this.home(); this.redraw = () => this.runHud();
+    if (resume && sv) { this.run = Run.restore(sv.run); this.push('', () => this.pause()); if (this.run.pending || (!sv.s && this.run.wantsPick)) { await this.nextBoard(tk, null, true); this.pickUp(0); } else await this.nextBoard(tk, sv); return; }
+    delete P.resume.run; if (!this.nextRun) this.prepRun(); const n = this.nextRun!; this.nextRun = null; this.run = new Run(n.seed); this.ready.set(boardKey(n.seed, 0, []), n.b); P.st.runs++; this.push('', () => this.pause()); await this.nextBoard(tk, null);
+  }
+  private async nextBoard(tk: number, sv: Extract<Resume, { mode: 'run' }> | null, hold = false) {
+    const r = this.run!; const x = sv?.extra as { base: number; tools: Record<string, number>; mods: Mod[]; bt: number } | undefined; const b = sv?.s ? { lv: sv.s.lv, mods: x?.mods || [] } : await this.board(r); if (this.token !== tk || this.run !== r) return;
+    const prev = this.play; const t = this.runTheme(r); this.accent(t); if (!prev || prev.view.theme.id !== t.id) this.song(t); if (prev) { this.play = null; prev.dispose(prev.view.theme.id === t.id); } r.begin(b); if (x) { r.toolsLeft = x.tools; r.boardTime = x.bt; }
+    const p: Play = this.play = new Play(this.stage, b.lv, t, { changed: () => this.hud?.upd(), burnt: () => this.burnt(), solved: () => this.runSolved(), moved: (a, ms, z) => { const f = this.firstMv; if (f && ms.length === 1 && ms[0].cell === f.cell && ms[0].dir === f.dir) { r.time = Math.min(r.cap, r.time + 1); this.popAt('1+', null); } this.firstMv = null; r.moved(a, ms, z); this.flush(); this.passive(p); } }, { from: sv?.s || undefined, sound: this.soundOf(t) }); if (x) p.base = x.base; if (prev) p.view.enter(); p.view.xray = P.set.cb || r.n('xray') > 0; p.paused = hold; this.runHud(); this.firstMv = null;
+    if (r.n('first') && !sv?.s && b.lv.sol) { const m = Board.unpackMoves(b.lv.sol)[0]; this.firstMv = m; if (m) p.view.showHint(m); }
+    this.persist(); setTimeout(() => { if (this.run === r && !r.over) void this.board(r, [], r.round + 1); }, 60);
+  }
+  private firstMv: { cell: number; dir: number } | null = null; private pickTool: string | null = null; private fuseT = 0;
+  private passive(p: Play) { const r = this.run!; clearTimeout(this.fuseT); if (p.done || p.sess.state.dead || p.busy) return; this.fuseT = window.setTimeout(() => { if (this.play !== p || p.done || p.busy || p.view.dragging || p.paused) return; const m = r.magnetMove(p.sess.state); if (m) { p.base--; p.move([m]); return; } if (r.n('finish') && this.near(p)) p.solve().then((s) => { if (s && s.length && s.length <= 3 && this.play === p && !p.done && !p.busy) p.auto(s, 110); }); }, 130); }
+  private near(p: Play) { let off = 0; const b = p.sess.board; for (let c = 0; c < b.n; c++) { const v = p.sess.state.c[c]; if (v < WALL && p.sess.lv.pieces[v & ID].home && !b.isHome(c, v)) off++; } return off <= 3; }
+  private runSolved() {
+    const r = this.run!, p = this.play!; const s = r.solved(p.moves); P.best.streak = Math.max(P.best.streak, r.bestStreak); this.flush(true); this.popAt(`${s.points}+`, null, true); if (s.clean) P.st.clean++; delete P.resume.run; P.resume.run = { mode: 'run', run: r.save(), s: null }; save(); this.checkAch(true); const tk = this.token;
+    void this.board(r);
+    audio.solve(r.streak); buzz('big'); const go = () => { off(); if (this.token !== tk || this.play !== p) return; if (r.wantsPick) this.pickUp(0); else void this.nextBoard(tk, null); }; const skip = () => p.view.skipCelebration(); const off = () => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); }; setTimeout(() => { addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true); }, 120); p.view.celebrate().then(go); setTimeout(() => p.view.skipCelebration(), 620);
+  }
+  private pickUp(extra: number) {
+    const r = this.run!, tk = this.token; if (this.play) this.play.paused = true; const offer = r.pending ? r.pending.map(upgradeById) : r.offer(); for (const u of offer) if (BOARD_UPS.includes(u.id)) void this.board(r, [u.id]); P.resume.run = { mode: 'run', run: r.save(), s: null }; save(); const e = this.push('', () => {}, (a) => a === 'back' || a === 'pause'); const v = el('div', 'veil'), w = el('div', 'picks'); w.append(el('h2', '', extra ? (extra === 1 ? 'עוד אחד לבחירה' : `עוד ${extra} לבחירה`) : 'בוחרים שדרוג')); const cs = el('div', 'cards'); let picked = false;
+    offer.forEach((u, i) => { const n = r.n(u.id); const c = el('button', 'f card', `<div class="ic">${icon(u.icon)}</div><h3>${u.name}${n ? ` <span class="num">${n + 1}</span>` : ''}</h3><p>${u.text}</p>`); if (!i) c.dataset.first = '1'; c.addEventListener('click', () => { if (picked) return; picked = true; audio.ui('open'); buzz('tick'); P.upsUsed[u.id] = (P.upsUsed[u.id] || 0) + 1; const left = r.take(u.id, Math.max(0, extra - 1)); this.pop(); this.checkAch(true); if (left > 0) this.pickUp(left); else void this.nextBoard(tk, null); }); cs.append(c); });
+    w.append(cs); v.append(w); e.append(v); this.focusFirst();
+  }
+  private tool(id: string) {
+    const r = this.run, p = this.play; if (!r || !p || p.done || p.busy || p.paused || !r.toolsLeft[id]) return; this.leaveHud();
+    if (id === 'freeze') { r.useTool(id); audio.quench(); this.flush(); this.hud?.upd(); return; }
+    if (id === 'guide') { p.solve().then((m) => { if (!m || this.play !== p || p.done || !r.toolsLeft.guide) { if (m === null) toast('מכאן אין פתרון. כדאי לבטל מהלך'); return; } r.useTool(id); this.flush(); this.hud?.upd(); void p.auto(m.slice(0, 3), 190).then(() => this.play === p && !p.done && this.passive(p)); }); return; }
+    if (this.pickTool === id) { this.pickTool = null; p.view.select(null); this.hud?.upd(); return; } this.pickTool = id; let a = -1; this.hud?.upd();
+    p.view.select((cell) => {
+      const c = p.sess.state.c.slice(); if (c[cell] >= WALL) return; const end = (cells: Uint8Array, lost: number) => { this.pickTool = null; p.view.select(null); r.useTool(id); r.board = new Board(p.sess.lv); audio.lift(); buzz('land'); p.rebase(cells, lost); r.lv = p.sess.lv; r.board = p.sess.board; this.flush(); this.hud?.upd(); };
+      if (id === 'lift') { end(c, c[cell] & ID); return; }
+      if (a < 0) { a = cell; p.view.mark(cell); audio.hit(0.4); return; } if (a === cell) return; const x = c[a]; c[a] = c[cell]; c[cell] = x; let last = -1; for (const q of c) if (q < WALL && !p.sess.lv.pieces[q & ID].key) last = Math.max(last, q & ID); end(c, last);
+    });
+  }
+  private endRun() {
+    const r = this.run!; const p = this.play; if (p) { p.done = true; p.view.enabled = false; p.view.select(null); } this.pickTool = null; audio.energy = 0; const oldS = P.best.score, oldR = P.best.round; P.best = { score: Math.max(oldS, r.score), round: Math.max(oldR, r.round), streak: Math.max(P.best.streak, r.bestStreak) }; delete P.resume.run; P.st.tiles += r.tiles; saveNow(); if (!this.nextRun) this.prepRun(); const near = this.nearly(r, p, oldS, oldR); this.checkAch(true);
+    while (this.layers.length > 1) this.pop(); const e = this.push('', () => this.home()); const v = el('div', 'veil'), f = el('div', 'fin'); const isBest = r.score > oldS && r.score > 0; audio.burn(); if (isBest) setTimeout(() => audio.solve(2), 500);
+    f.append(el('div', 'score num', heb(r.score)), el('div', 'best', isBest ? 'שיא חדש' : `השיא: <span class="num">${heb(oldS)}</span>`), el('div', 'facts', `<span><b class="num">${r.round}</b>לוחות</span><span><b class="num">${r.clean}</b>נקיים</span><span><b class="num">${fmtTime(r.elapsed * 1000)}</b>זמן</span>`), el('div', 'near', near), btn('btn main', 'עוד אחד', null, () => { audio.ui('ok'); void this.startRun(); }, true), btn('btn flat', 'לתפריט', null, () => { audio.ui('back'); this.home(); })); v.append(f); e.append(v); this.focusFirst();
+  }
+  /** What was almost reached: the closest of several goals. */
+  private nearly(r: Run, p: Play | null, oldS: number, oldR: number): string {
+    const o: [number, string][] = []; if (p && !p.sess.solved) { let off = 0; const b = p.sess.board; for (let c = 0; c < b.n; c++) { const v = p.sess.state.c[c]; if (v < WALL && p.sess.lv.pieces[v & ID].home && !b.isHome(c, v)) off++; } if (off && off <= 4) o.push([off * 0.06, off === 1 ? 'אריח אחד בלבד היה חסר ללוח הזה' : `${off} אריחים היו חסרים ללוח הזה`]); }
+    if (r.score < oldS) o.push([1 - r.score / oldS, `עוד ${heb(oldS - r.score)} נקודות והיה שיא`]); if (r.round < oldR) o.push([(oldR - r.round) / oldR + 0.05, oldR - r.round === 1 ? 'לוח אחד מהסיבוב הכי רחוק שלך' : `${oldR - r.round} לוחות מהסיבוב הכי רחוק שלך`]); const toUp = 3 - (r.round % 3); o.push([toUp * 0.14, toUp === 1 ? 'לוח אחד לפני השדרוג הבא' : `${toUp} לוחות לפני השדרוג הבא`]);
+    for (const a of ACHIEVEMENTS) if (!P.ach[a.id]) { const k = a.at(P) / a.goal; if (k >= 0.7 && k < 1) o.push([1 - k + 0.1, `הישג קרוב: ${a.name}, ${heb(a.at(P))} מתוך ${heb(a.goal)}`]); }
+    return o.sort((a, b) => a[0] - b[0]).slice(0, 2).map((x) => x[1]).join('<br>');
+  }
+  private runHud() {
+    const r = this.run!, p = this.play!; this.hud?.root.remove(); const root = el('div'); const a = el('div', 'runtop'); a.dataset.inset = 'a'; const ck = el('div', 'clock', '<i></i><div class="t"></div>'), sc = el('div', 'sc num'), rd = el('div', 'rd'), ch = el('div', 'chips'); const pz = btn('key', 'הפסקה', 'pause', () => this.pause());
+    if (wide()) a.append(pz, rd, ck, sc, ch); else a.append(ck, pz, sc, rd, ch); for (const m of r.mods) ch.append(el('div', 'chip', icon({ ice: 'snow', flip: 'swap', lock: 'key', fuse: 'flame', gate: 'gate' }[m]) + MOD_NAME[m])); const seen = new Set<string>(); if (wide() || r.mods.length === 0) for (const u of r.ups) if (!seen.has(u) && !['double'].includes(u)) { seen.add(u); const x = el('div', 'chip up', icon(upgradeById(u).icon)); x.title = upgradeById(u).name; ch.append(x); }
+    const b = el('div', 'hud b'); b.dataset.inset = 'b'; const key = (n: string, ic: string, f: () => void) => { const x = btn('key', n, ic, f); x.append(el('small', '', n)); return x; }; const un = key('ביטול', 'undo', () => this.undo()); un.dataset.first = '1'; b.append(key('מהתחלה', 'restart', () => this.restart()), un); const tb: Record<string, HTMLElement> = {}; for (const t of Object.keys(r.toolsLeft)) { const u = upgradeById(t); const k = key(u.name, u.icon, () => this.tool(t)); k.append(el('b')); tb[t] = k; b.append(k); }
+    root.append(a, b); this.layers[0].el.prepend(root); const bar = ck.querySelector('i')!, tx = ck.querySelector('.t')!; this.clockEl = () => { const k = Math.min(1, r.time / r.cap); bar.style.transform = `scaleX(${k.toFixed(4)})`; ck.classList.toggle('low', r.time < 10 && r.frozen <= 0); ck.classList.toggle('ice', r.frozen > 0); const s = String(Math.ceil(r.time)); if (tx.textContent !== s) { tx.textContent = s; if (r.time < 6 && r.time > 0 && r.frozen <= 0 && !p.paused && !p.done) audio.tick(true); } };
+    const upd = () => { sc.textContent = heb(r.score); rd.innerHTML = `לוח <span class="num">${r.round + (p.done ? 0 : 1)}</span><small>${r.streak ? `רצף נקי ${r.streak}` : `<span class="num">${p.moves}</span> מהלכים`}</small>`; un.toggleAttribute('disabled', !p.sess.canUndo); for (const t in tb) { tb[t].querySelector('b')!.textContent = String(r.toolsLeft[t]); tb[t].toggleAttribute('disabled', !r.toolsLeft[t]); tb[t].classList.toggle('on', this.pickTool === t); } this.clockEl!(); };
+    this.hud = { root, upd }; upd(); this.pad = { l: 12, r: 12, t: 12, b: 12 }; this.insets();
+  }
+  private clockEl: (() => void) | null = null;
+  /** Wall-clock tick: runs even when no frame is drawn. */
+  private clock(dt: number) { dt = Math.min(dt, 0.5); const p = this.play; if (!p) return; p.tick(dt); if (!p.paused && !p.done) P.st.ms += dt * 1000; if (this.mode === 'classic' && !p.done && !p.paused) { this.hud?.upd(); this.raceTick(); } const r = this.run; if (r && !p.done && !p.paused && this.layers.length === 1) { const alive = r.tick(dt); this.flush(); this.clockEl?.(); if (!alive) this.endRun(); } }
+  private tick(_dt: number) { /* frame hook */ }
+  private flush(all = false) { const r = this.run; if (!r) return; let sum = 0; for (const e of r.events) { if (e.t === 'time') { if (e.cell !== undefined) this.popAt(`${+e.v.toFixed(1)}+`, e.cell); else sum += e.v; } else if (e.t === 'freeze') { this.popAt('השעון עומד', null); } } r.events = []; if (sum >= 0.3) this.popAt(`${+sum.toFixed(1)}+ שניות`, null, false, true); void all; this.hud?.upd(); }
+  private popAt(t: string, cell: number | null, big = false, clock = false) { const e = el('div', 'pop', t.replace(/^([\d.]+)([+-])/, '<span class="num">$2$1</span>')); const v = this.play?.view; let x = innerWidth / 2, y = innerHeight / 2; if (v && cell !== null) { const s = this.stage.toScreen(v.cx(cell), 0.4, v.cz(cell)); x = s.x; y = s.y; } else if (v) { const s = this.stage.toScreen(0, 0.4, clock ? -v.h / 2 - FRAME : 0); x = s.x; y = Math.max(40, s.y); } if (big) e.style.fontSize = '58px'; e.style.left = x + 'px'; e.style.top = y + 'px'; $ui().append(e); setTimeout(() => e.remove(), 1000); }
+
+  // ---------- daily, classic, calm ----------
+  async daily() {
+    const day = today(); const sv = P.resume.daily as Extract<Resume, { mode: 'daily' }> | undefined; const s = sv && sv.day === day ? sv : null; this.clear(); const tk = this.token; const d = await job<{ lv: Level; kind: string }>({ t: 'daily', day }); if (this.token !== tk) return; this.mode = 'daily'; this.cur = { day }; this.after = () => this.home(); const t = THEMES[({ plain: 0, ice: 2, flip: 5, lock: 4, fuse: 6, gate: 7, rail: 3, mix: 1 } as Record<string, number>)[d.kind]]; this.accent(t); this.song(t);
+    const p = this.play = new Play(this.stage, d.lv, t, { changed: () => this.hud?.upd(), burnt: () => this.burnt(), solved: () => { const old = P.daily[day], st = p.stars; P.daily[day] = { s: Math.max(st, old?.s || 0), m: Math.min(p.moves, old?.m ?? 1e9), ms: Math.min(p.sess.ms, old?.ms ?? 1e9) }; delete P.resume.daily; saveNow(); this.celebrate(() => this.sheetWin(st, `<b class="num">${p.moves}</b> מהלכים, <b class="num">${fmtTime(p.sess.ms)}</b>. הכי קצר: <b class="num">${p.opt}</b>`, 'שיתוף תוצאה', () => { this.share(`עוד הזזה, ${day.split('-').reverse().join('.')}\n${'★'.repeat(st)}${'☆'.repeat(3 - st)} ${p.moves} מהלכים, ${fmtTime(p.sess.ms)}\n${PAGES}`); this.home(); }, () => p.restart(), () => this.home())); } }, { from: s?.s, sound: P.set.sound === 'auto' ? undefined : this.soundOf(t) }); p.hints = s?.hints || 0; this.push('', () => this.pause()); this.redraw = () => this.buildHud('יומי', new Date().toLocaleDateString('he-IL', { day: 'numeric', month: 'long' }) + ', ' + DAILY_NAMES[d.kind], true, null); this.redraw();
+  }
+  private share(t: string) { if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text: t }).catch(() => {}); else (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast('התוצאה הועתקה'), () => toast('לא ניתן להעתיק מכאן')); }
+  classicMenu() {
+    this.clear(); this.redraw = () => this.classicMenu(); const t = themeById(P.set.theme); this.accent(t); this.song(t); const back = () => this.home(); const e = this.push('', back); const h = this.head('קלאסי', back); h.dataset.inset = 't'; e.append(h); const sizes = [[3, 3], [4, 3], [4, 4], [5, 4]]; const rs = P.resume.classic as { s: SessionSave } | undefined; const it: TrayItem[] = []; const w = wide(); const gr = sizes.some(([a, b]) => P.classic[`${a}x${b}`]?.ghost) ? 2 : 1;
+    sizes.forEach(([a, b], i) => { const r = P.classic[`${a}x${b}`]; const x = w ? i : i % 2, y = w ? 0 : Math.floor(i / 2) * gr; it.push({ id: `${a}x${b}`, title: `\u2066${a}×${b}\u2069`, sub: r ? `${fmtTime(r.ms)}, ${r.moves} מהלכים` : 'עוד אין שיא', icon: 'grid', x, y, w: 1, h: 1, first: i === 1 && !rs }); if (r?.ghost) it.push({ id: `r${a}x${b}`, title: 'מרוץ', sub: 'מול השיא', icon: 'ghost', x, y: y + 1, w: 1, h: 1 }); });
+    let rows = w ? gr : 2 * gr; if (rs) { it.push({ id: 'res', title: 'ממשיכים', sub: `\u2066${rs.s.lv.w}×${rs.s.lv.h}\u2069, ${fmtTime(rs.s.ms)}`, icon: 'play', x: 0, y: rows, w: 2, h: 1, first: true }); rows++; }
+    this.pad = { l: 18, r: 18, t: 14, b: 22 }; this.menu = new TrayMenu(this.stage, t, w ? 4 : 2, rows, it, e, (id) => { audio.ui('open'); if (id === 'res') void this.classic(0, 0, false, true); else { const race = id[0] === 'r'; const [a, b] = id.replace('r', '').split('x').map(Number); void this.classic(a, b, race); } }); this.insets(); this.focusFirst();
+  }
+  private ghost: { s: Session; view: HTMLCanvasElement; i: number; groups: string[]; at: number[] } | null = null;
+  async classic(w: number, h: number, race: boolean, resume = false) {
+    const sv = resume ? (P.resume.classic as Extract<Resume, { mode: 'classic' | 'calm' }>) : null; const rec0 = P.classic[`${w}x${h}`]; this.clear(); const tk = this.token; if (sv) { w = sv.s.lv.w; h = sv.s.lv.h; race = !!sv.race; } const rec = P.classic[`${w}x${h}`] || rec0; const g = race ? rec?.ghost?.save : null; const lv = sv ? sv.s.lv : g ? g.lv : await job<Level>({ t: 'classic', w, h, seed: (Math.random() * 2 ** 31) | 0 }); if (this.token !== tk) return; delete P.resume.classic; this.mode = 'classic'; this.cur = { race }; this.after = () => this.classicMenu(); const t = themeById(P.set.theme); this.accent(t); this.song(t);
+    const p = this.play = new Play(this.stage, lv, t, { changed: () => this.hud?.upd(), burnt: () => {}, solved: () => { const k = `${w}x${h}`, o = P.classic[k]; const ms = p.sess.ms; const better = !p.hints && (!o || ms < o.ms), fewer = !p.hints && (!o || p.moves < o.moves); if (race && rec && ms < rec.ms) P.st.races++; if (!p.hints) P.classic[k] = { ms: better ? ms : o!.ms, msMoves: better ? p.moves : o!.msMoves, moves: Math.min(p.moves, o?.moves ?? 1e9), ghost: better ? { save: p.sess.save() } : o?.ghost }; delete P.resume.classic; saveNow(); this.celebrate(() => this.sheetWin(null, `<b class="num">${fmtTime(ms)}</b>, <b class="num">${p.moves}</b> מהלכים<br>${p.hints ? 'עם רמז, לכן לא נרשם שיא' : better && o ? 'שיא זמן חדש' : fewer && o ? 'שיא מהלכים חדש' : o ? `השיא: ${fmtTime(o.ms)}` : 'השיא הראשון שלך כאן'}`, race ? 'מרוץ נוסף' : 'עוד לוח', () => void this.classic(w, h, race), race ? null : () => p.restart(), () => this.classicMenu())); } }, { from: sv?.s, sound: this.soundOf(t) }); p.hints = sv?.hints || 0;
+    this.ghost = null; if (g) { const c = el('canvas'); this.ghost = { s: new Session(g.lv), view: c, i: 0, groups: g.log.split('/'), at: g.at }; } this.push('', () => this.pause()); this.redraw = () => { this.buildHud(race ? 'מרוץ' : `<span class="num">${w}×${h}</span>`, '', false, null); if (this.ghost) { const b = this.ghost.view; b.className = 'goal'; const k = wide() ? 30 : 17; b.width = w * 40; b.height = h * 40; b.style.width = w * k + 'px'; b.style.height = h * k + 'px'; const box = el('div', 'gh'); box.append(b, el('div', 'rule', 'השיא שלך')); this.hud!.root.querySelector('.hud.a')!.append(box); this.drawGhost(); this.insets(); } }; this.redraw();
+  }
+  private raceTick() { const g = this.ghost, p = this.play; if (!g || !p) return; let ch = false; while (g.i < g.groups.length && g.at[g.i] <= p.sess.ms && p.started) { g.s.push(Board.unpackMoves(g.groups[g.i])); g.i++; ch = true; } if (ch) this.drawGhost(); }
+  private drawGhost() { const g = this.ghost!; const c = g.view.getContext('2d')!; const { w } = g.s.lv; c.fillStyle = '#0a0706'; c.fillRect(0, 0, 400, 400); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 24px "Frank Ruhl Libre Variable"'; g.s.state.c.forEach((v, i) => { if (v === EMPTY) return; const x = (i % w) * 40, y = Math.floor(i / w) * 40; const ok = g.s.board.isHome(i, v); c.fillStyle = ok ? '#e9b765' : '#4b382a'; c.beginPath(); c.roundRect(x + 2, y + 2, 36, 36, 6); c.fill(); c.fillStyle = ok ? '#21140a' : '#d8c6ab'; c.fillText(String((v & ID) + 1), x + 20, y + 22); }); }
+  async calm(resume = false) {
+    const sv = resume ? (P.resume.calm as Extract<Resume, { mode: 'classic' | 'calm' }> | undefined) : undefined; const prev = this.play && this.mode === 'calm' ? this.play : null; if (prev) { this.play = null; prev.dispose(true); } this.clear(); const tk = this.token; const usePic = sv ? sv.pic || null : P.st.calm % 2 ? null : this.openPics()[P.st.calm % this.openPics().length]; const lv = sv ? sv.s.lv : await job<Level>({ t: 'classic', w: 4, h: P.st.calm % 3 === 2 ? 4 : 3, seed: (Math.random() * 2 ** 31) | 0 }); if (this.token !== tk) return; delete P.resume.calm; this.mode = 'calm'; this.cur = { pic: usePic }; this.after = () => this.home(); const t = usePic ? THEMES[1] : themeById(P.set.theme); this.accent(t); this.song(t); const pic = usePic ? this.pic(usePic, lv.w, lv.h) : null;
+    const p = this.play = new Play(this.stage, lv, t, { changed: () => this.hud?.upd(), burnt: () => {}, solved: () => { P.st.calm++; delete P.resume.calm; saveNow(); this.celebrate(() => this.sheetWin(null, 'יפה', 'עוד לוח', () => void this.calm(), null, () => this.home())); } }, { from: sv?.s, pic, labels: !pic, ghosts: !pic, sound: this.soundOf(t) }); p.hints = 1; if (prev) p.view.enter(); this.push('', () => this.pause()); this.redraw = () => this.buildHud('רגוע', '', false, pic); this.redraw();
+  }
+  openPics() { return PICTURES.filter((_, i) => i < 4 || !!P.levels[`1-${i}`]).map((x) => x.id); }
+
+  // ---------- achievements ----------
+  checkAch(quiet = false) { const got = ACHIEVEMENTS.filter((a) => !P.ach[a.id] && a.at(P) >= a.goal); for (const a of got) P.ach[a.id] = Date.now(); const un = [...THEME_UNLOCKS, ...SOUND_UNLOCKS].filter((u) => u.how && !P.seen.includes(u.id) && u.test(P)); for (const u of un) P.seen.push(u.id); if (got.length || un.length) { save(); const t = got.length ? `הישג: ${got.map((a) => a.name).slice(0, 2).join(', ')}` : `נפתח באוסף: ${un[0].name}`; setTimeout(() => toast(t, 2600), quiet ? 0 : 500); } }
+
+  // ---------- collection and settings ----------
+  private pageBase(title: string, back: () => void) { this.clear(); const t = themeById(P.set.theme); this.accent(t); this.stage.setTheme(t); const e = this.push('', back); e.append(el('div', 'back'), this.head(title, back)); const p = el('div', 'page'), c = el('div', 'col'); p.append(c); e.append(p); return c; }
+  private tab = 'ach';
+  collection(tab = this.tab) {
+    this.tab = tab; const c = this.pageBase('אוסף', () => this.home()); this.redraw = null; const tabs = el('div', 'tabs'); for (const [k, n] of [['ach', 'הישגים'], ['mat', 'חומרים'], ['pic', 'תמונות'], ['snd', 'צלילים'], ['st', 'סטטיסטיקה']]) tabs.append(btn('btn' + (k === tab ? ' on' : ''), n, null, () => { audio.ui('move'); this.collection(k); }, k === tab)); c.append(tabs);
+    if (tab === 'ach') { const done = ACHIEVEMENTS.filter((a) => P.ach[a.id]).length; c.append(el('div', 'res', `<b class="num">${done}</b> מתוך <b class="num">${ACHIEVEMENTS.length}</b>`)); for (const a of [...ACHIEVEMENTS].sort((x, y) => +!!P.ach[y.id] - +!!P.ach[x.id] || y.at(P) / y.goal - x.at(P) / x.goal)) { const g = !!P.ach[a.id], v = Math.min(a.goal, a.at(P)); const l = el('div', 'f line' + (g ? ' got' : ''), `<div class="ico">${icon(a.icon)}</div><div class="tx"><b>${a.name}</b><span>${a.text}</span>${g || a.goal === 1 ? '' : `<div class="bar"><i style="width:${(100 * v) / a.goal}%"></i></div>`}</div>${g ? icon('check') : a.goal > 1 ? `<div class="val num">${heb(v)}/${heb(a.goal)}</div>` : ''}`); l.tabIndex = -1; c.append(l); } }
+    if (tab === 'mat') { c.append(el('div', 'res', 'החומר שנבחר משמש בתפריטים, ב"עוד אחד", בקלאסי וברגוע')); const s = el('div', 'swatches'); for (const u of THEME_UNLOCKS) { const ok = u.test(P); const b = el('button', 'f swatch' + (P.set.theme === u.id ? ' on' : '') + (ok ? '' : ' no'), ''); b.append(this.swatch(themeById(u.id)), el('span', '', u.name)); if (!ok) b.append(el('small', '', u.how)); b.addEventListener('click', () => { if (!ok) { audio.blocked(); toast(u.how); return; } P.set.theme = u.id; save(); this.song(themeById(u.id)); audio.hit(0.8); this.collection('mat'); }); s.append(b); } c.append(s); }
+    if (tab === 'pic') { const s = el('div', 'swatches'); const open = this.openPics(); PICTURES.forEach((d, i) => { const ok = open.includes(d.id); const b = el('div', 'f swatch' + (ok ? '' : ' no')); b.tabIndex = -1; const k = drawPicture(d.id, 1, 1, 220); b.append(k, el('span', '', d.name)); if (!ok) b.append(el('small', '', `עולם תמונה, שלב ${i + 1}`)); s.append(b); }); c.append(s); }
+    if (tab === 'snd') { for (const u of SOUND_UNLOCKS) { const ok = u.test(P), on = P.set.sound === u.id; const l = el('button', 'f line' + (on ? ' got' : ''), `<div class="ico">${icon(ok ? 'sound' : 'lock')}</div><div class="tx"><b>${u.name}</b>${ok ? '' : `<span>${u.how}</span>`}</div>`); l.addEventListener('click', () => { if (!ok) { audio.blocked(); toast(u.how); return; } P.set.sound = u.id; save(); audio.setMaterial(this.soundOf(themeById(P.set.theme))); audio.hit(0.9); this.collection('snd'); }); c.append(l); } }
+    if (tab === 'st') { const s = P.st; const L: [string, string][] = [['לוחות שנפתרו', heb(s.solved)], ['מהלכים', heb(s.moves)], ['זמן משחק', fmtTime(s.ms)], ['כוכבים', `${allStars(P)}/480`], ['ריצות', heb(s.runs)], ['שיא ניקוד', heb(P.best.score)], ['הסיבוב הכי רחוק', heb(P.best.round)], ['רצף נקי ארוך', heb(P.best.streak)], ['אתגרים יומיים', heb(Object.keys(P.daily).length)], ['החלקות על קרח', heb(s.glides)], ['מנעולים שנפתחו', heb(s.locks)], ['היפוכים', heb(s.flips)], ['פתילים שכובו', heb(s.quench)], ['מעברים בשער', heb(s.gates)], ['ביטולי מהלך', heb(s.undos)], ['רמזים', heb(s.hints)]]; for (const [a, b] of L) { const l = el('div', 'f line', `<div class="tx"><b>${a}</b></div><div class="val num">${b}</div>`); l.tabIndex = -1; c.append(l); } }
+    this.focusFirst();
+  }
+  private sw = new Map<string, HTMLCanvasElement>();
+  /** A close-up of the real baked material. */
+  private swatch(t: Theme) { let k = this.sw.get(t.id); if (!k) { k = this.stage.swatch(t); this.sw.set(t.id, k); } const c = el('canvas'); c.width = k.width; c.height = k.height; c.getContext('2d')!.drawImage(k, 0, 0); return c; }
+  settings() {
+    const c = this.pageBase('הגדרות', () => { saveNow(); this.home(); }); this.redraw = null; const s = P.set; const apply = () => { this.applySettings(); save(); };
+    const tog = (k: 'sfx' | 'music' | 'haptics' | 'reduced' | 'cb', n: string, d = '') => { const l = el('button', 'f line' + (s[k] ? ' on' : ''), `<div class="tx"><b>${n}</b>${d ? `<span>${d}</span>` : ''}</div><div class="sw"></div>`); l.setAttribute('role', 'switch'); l.setAttribute('aria-checked', String(s[k])); l.addEventListener('click', () => { s[k] = !s[k]; l.classList.toggle('on', s[k]); l.setAttribute('aria-checked', String(s[k])); apply(); audio.ui('move'); if (k === 'haptics') buzz('land'); }); return l; };
+    const vol = (k: 'sfxVol' | 'musicVol', n: string) => { const l = el('button', 'f line', ''); l.dataset.adj = '1'; const draw = () => (l.innerHTML = `<div class="tx"><b>${n}</b><div class="bar"><i style="width:${s[k] * 100}%"></i></div></div><div class="val num">${Math.round(s[k] * 100)}</div>`); const set = (v: number) => { s[k] = Math.max(0.1, Math.min(1, Math.round(v * 10) / 10)); draw(); apply(); if (k === 'sfxVol') audio.hit(0.6); }; l.addEventListener('adj', (e) => set(s[k] + 0.1 * (e as CustomEvent).detail)); l.addEventListener('click', (e) => { const r = l.querySelector('.bar')!.getBoundingClientRect(); if (e.detail && e.clientX) set((r.right - e.clientX) / r.width); else set(s[k] >= 1 ? 0.1 : s[k] + 0.1); }); draw(); return l; };
+    const cyc = (n: string, o: [string, string][], get: () => string, put: (v: string) => void) => { const l = el('button', 'f line'); l.dataset.adj = '1'; const draw = () => (l.innerHTML = `<div class="tx"><b>${n}</b></div><div class="val">${o.find((x) => x[0] === get())?.[1]}</div>`); const go = (d: number) => { const i = o.findIndex((x) => x[0] === get()); put(o[(i + d + o.length) % o.length][0]); draw(); apply(); audio.ui('move'); }; l.addEventListener('adj', (e) => go((e as CustomEvent).detail)); l.addEventListener('click', () => go(1)); draw(); return l; };
+    const first = tog('sfx', 'צלילים'); first.dataset.first = '1'; c.append(first, vol('sfxVol', 'עוצמת צלילים'), tog('music', 'מוזיקה'), vol('musicVol', 'עוצמת מוזיקה'), cyc('נגינה', [['-1', 'לפי החומר'], ...THEMES.filter((_, i) => THEME_UNLOCKS[i].test(P)).map((t) => [String(t.music), t.name] as [string, string])], () => String(s.song), (v) => { s.song = +v; this.song(themeById(s.theme)); }), tog('haptics', 'רטט'), tog('reduced', 'הפחתת תנועה', 'בלי החלקות מסך, ניצוצות ורעידות'), tog('cb', 'סימון ברור לעיוורי צבעים', 'אריחים שבמקום מקבלים מסגרת מוארת'), cyc('איכות תצוגה', [['auto', 'אוטומטית'], ['high', 'גבוהה'], ['mid', 'בינונית'], ['low', 'חסכונית']], () => s.quality, (v) => { s.quality = v as typeof s.quality; }));
+    if (platform() !== 'android') { const f = el('button', 'f line', `<div class="tx"><b>מסך מלא</b></div>${icon('full')}`); f.addEventListener('click', () => this.fullscreen()); c.append(f); }
+    const ex = el('button', 'f line', `<div class="tx"><b>העברת התקדמות</b><span>קוד שמעביר הכול למכשיר אחר</span></div>${icon('box')}`); ex.addEventListener('click', () => this.transfer()); const ct = el('button', 'f line', '<div class="tx"><b>איך משחקים בכל שלט</b></div>'); ct.addEventListener('click', () => this.controls()); const wp = el('button', 'f line', '<div class="tx"><b>מחיקת ההתקדמות</b></div>'); wp.addEventListener('click', () => this.confirm('למחוק את כל ההתקדמות?', 'מחיקה', () => { wipe(); this.home(); })); const dl = el('button', 'f line', `<div class="tx"><b>גרסה <span class="num" style="color:inherit;font:inherit">${VERSION}</span></b><span>כל הגרסאות להורדה</span></div>${icon('download')}`); dl.addEventListener('click', () => openUrl(PAGES + 'download/')); c.append(ct, ex, dl, wp); this.focusFirst();
+  }
+  private confirm(q: string, yes: string, f: () => void) { const out = () => { this.pop(); this.focusFirst(); }; const e = this.push('', out); const v = el('div', 'veil'), p = el('div', 'panel'); p.append(el('h2', '', q), btn('btn main', 'ביטול', null, out, true), btn('btn', yes, null, () => { this.pop(); f(); })); v.append(p); e.append(v); this.focusFirst(); }
+  private controls() { const out = () => { this.pop(); this.focusFirst(); }; const e = this.push('', out); const v = el('div', 'veil'), p = el('div', 'panel'); p.append(el('h2', '', 'שליטה')); for (const [a, b] of [['מגע ועכבר', 'גוררים אריח, או נוגעים באריח באותה שורה או עמודה של הרווח וכל הרצף זז'], ['מקלדת', 'חצים מזיזים. <span class="ltr">Z</span> ביטול, <span class="ltr">H</span> רמז, <span class="ltr">R</span> מהתחלה, <span class="ltr">Tab</span> רווח הבא, <span class="ltr">Esc</span> הפסקה'], ['שלט משחק', 'חצים או סטיק מזיזים. ריבוע ביטול, משולש רמז, <span class="ltr">R1</span> רווח הבא, <span class="ltr">Options</span> הפסקה'], ['שלט טלוויזיה', 'חצים מזיזים. אישור עובר לרווח הבא או לכפתורים, לחיצה ארוכה תמיד לכפתורים, חזרה להפסקה']]) p.append(el('div', 'line', `<div class="tx"><b>${a}</b><span>${b}</span></div>`)); p.append(btn('btn main', 'הבנתי', null, out, true)); v.append(p); e.append(v); this.focusFirst(); }
+  private transfer() {
+    const out = () => { this.pop(); this.focusFirst(); }; const e = this.push('', out); const v = el('div', 'veil'), p = el('div', 'panel menu'); const ta = el('textarea'); ta.value = exportCode(); ta.readOnly = false; ta.setAttribute('aria-label', 'קוד התקדמות'); p.append(el('h2', '', 'העברת התקדמות'), el('p', 'res', 'מעתיקים את הקוד, ובמכשיר השני מדביקים כאן ולוחצים "טעינה"'), ta);
+    p.append(btn('btn main', 'העתקה', null, () => { (navigator.clipboard?.writeText(ta.value) || Promise.reject()).then(() => toast('הקוד הועתק'), () => { ta.select(); toast('סמן והעתק את הקוד'); }); }, true), btn('btn', 'שמירה לקובץ', 'download', () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([exportCode()], { type: 'text/plain' })); a.download = 'od-hazaza.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }), btn('btn', 'טעינה מקובץ', 'box', () => { const i = el('input'); i.type = 'file'; i.accept = '.txt,text/plain'; i.onchange = () => i.files?.[0]?.text().then((t) => { ta.value = t; toast('הקובץ נקרא. לחץ "טעינה"'); }); i.click(); }), btn('btn', 'טעינה', 'check', () => { const t = ta.value; if (!/^\s*ODH1\./.test(t)) { toast('זה לא קוד של עוד הזזה'); return; } this.confirm('להחליף את ההתקדמות במכשיר הזה?', 'החלפה', () => { if (importCode(t)) { this.applySettings(); this.home(); toast('ההתקדמות נטענה'); } else toast('הקוד לא שלם. העתק אותו שוב'); }); }), btn('btn flat', 'סגירה', null, out)); v.append(p); e.append(v); this.focusFirst();
+  }
+  /** After a cold start: straight back to the exact board that was open. */
+  boot() {
+    const a = P.active, r = a && P.resume[a]; if (!r) { this.home(); return; } if (r.mode === 'journey') { if (worldReady(r.w)) this.level(r.w, r.l, r); else this.home(); }
+    else if (r.mode === 'run') void this.startRun(true).then(() => { if (this.play && this.layers.length === 1 && !this.play.done) this.pause(); }); else if (r.mode === 'daily') { if (r.day === today()) void this.daily(); else this.home(); } else if (r.mode === 'classic') void this.classic(0, 0, false, true).then(() => this.pause()); else void this.calm(true);
+  }
+}

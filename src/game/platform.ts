@@ -1,0 +1,28 @@
+// Which shell runs the game (browser, Android via Capacitor, desktop via Electron), haptics and update checks.
+import { P } from './save';
+export const VERSION: string = __APP_VERSION__;
+export const REPO = 'israelb014/od-hazaza';
+export const PAGES = 'https://israelb014.github.io/od-hazaza/';
+export function platform(): 'web' | 'android' | 'desktop' { return window.desktop ? 'desktop' : window.Capacitor?.isNativePlatform?.() ? 'android' : 'web'; }
+const plugin = (n: string) => window.Capacitor?.Plugins?.[n];
+export const params = new URLSearchParams(location.search);
+let lastBuzz = 0;
+export function buzz(k: 'tick' | 'land' | 'big' | 'no') {
+  if (!P.set.haptics) return; const now = performance.now(); if (k !== 'big' && now - lastBuzz < 28) return; lastBuzz = now; const h = plugin('Haptics');
+  if (platform() === 'android' && h) { if (k === 'big') h.notification({ type: 'SUCCESS' }).catch(() => {}); else h.impact({ style: k === 'land' ? 'MEDIUM' : 'LIGHT' }).catch(() => {}); }
+  else if (navigator.vibrate && matchMedia('(pointer: coarse)').matches) { try { navigator.vibrate(k === 'big' ? [14, 40, 18] : k === 'land' ? 11 : k === 'no' ? [6, 24, 6] : 6); } catch { /* not allowed yet */ } }
+}
+export function openUrl(url: string) { if (platform() === 'desktop') window.desktop.openExternal(url); else window.open(url, '_blank', 'noopener'); }
+export function onBackButton(f: () => void) { plugin('App')?.addListener?.('backButton', f); }
+export function exitApp() { if (platform() === 'android') plugin('App')?.exitApp?.(); else window.desktop?.quit?.(); }
+export function cmpVersion(a: string, b: string) { const p = (v: string) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
+export interface Offer { version: string; label: string; busy: string; apply: () => Promise<void> }
+export async function checkForUpdate(found: (o: Offer) => void) {
+  if (params.has('noupdate')) return; const k = platform();
+  if (k === 'desktop') { let version = ''; window.desktop.onUpdate((u: { version: string }) => { version = u.version; }); window.desktop.onReady(() => found({ version, label: 'הפעלה מחדש ועדכון', busy: 'מפעיל מחדש', apply: async () => window.desktop.restart() })); window.desktop.checkUpdates(); return; }
+  if (k === 'android') { try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return; const j = await r.json(); const a = (j.assets || []).find((x: { name: string }) => /\.apk$/.test(x.name)); if (!a || cmpVersion(j.tag_name, VERSION) <= 0) return; found({ version: String(j.tag_name).replace(/^v/, ''), label: 'הורדה והתקנה', busy: 'מוריד את הגרסה החדשה', apply: () => plugin('ApkUpdater').downloadAndInstall({ url: a.browser_download_url }) }); } catch { /* offline: next launch */ } return; }
+  if (!('serviceWorker' in navigator) || ['localhost', '127.0.0.1'].includes(location.hostname) && !params.has('sw')) return;
+  let reloading = false, had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloading) { reloading = true; location.reload(); } had = true; });
+  const offer = (w: ServiceWorker) => found({ version: '', label: 'רענון לגרסה החדשה', busy: 'מרענן', apply: async () => w.postMessage('skip') });
+  navigator.serviceWorker.register('./sw.js').then((reg) => { if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting); reg.addEventListener('updatefound', () => { const n = reg.installing; n?.addEventListener('statechange', () => { if (n.state !== 'installed') return; if (navigator.serviceWorker.controller) offer(n); else n.postMessage('skip'); }); }); setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000); }).catch(() => {});
+}

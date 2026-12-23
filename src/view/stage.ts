@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { Baker } from './bake';
 import type { Theme } from '../data/themes';
+import { surfaceMaterial } from './material';
+import { slabGeometry } from './geo';
 
 export type Quality = 'low' | 'mid' | 'high';
 export interface Insets { l: number; r: number; t: number; b: number }
@@ -152,6 +154,14 @@ export class Stage {
       }
     }
   };
+  /** A lit close-up of a theme's material, for the collection. */
+  swatch(t: Theme): HTMLCanvasElement {
+    const S = 260, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, colorSpace: THREE.SRGBColorSpace }); const sc = new THREE.Scene(); let e = this.envs.get(t.id); if (!e) { e = this.makeEnv(t); this.envs.set(t.id, e); } sc.environment = e; sc.background = new THREE.Color(t.bg);
+    const mats = [t.tile, t.frame].map((k, i) => surfaceMaterial({ maps: this.baker.get(k, 5, this.texSize), scale: 5, tint: i ? t.frameTint : t.tileTint, metal: (i ? t.frameMetal : t.metal), rough: i ? 1 : t.tileRough, clearcoat: i ? t.frameCoat : t.coat, bump: t.bump })); const g = slabGeometry(1.5, 1.5, 0.4, 0.2, 0.08), f = slabGeometry(4, 4, 0.2, 0.1, 0.05); const a = new THREE.Mesh(g, mats[0]), b = new THREE.Mesh(f, mats[1]); a.position.y = 0.3; a.rotation.y = 0.35; sc.add(a, b);
+    const l = new THREE.DirectionalLight(t.key, t.keyPow); l.position.set(-3, 6, -3); sc.add(l); const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 30); cam.position.set(0, 5.2, 2.2); cam.lookAt(0, 0.1, 0);
+    const tm = this.r.toneMapping; this.r.setRenderTarget(rt); this.r.render(sc, cam); const buf = new Uint8Array(S * S * 4); this.r.readRenderTargetPixels(rt, 0, 0, S, S, buf); this.r.setRenderTarget(null); this.r.toneMapping = tm;
+    const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d')!, im = x.createImageData(S, S); for (let y = 0; y < S; y++) for (let i = 0; i < S * 4; i++) im.data[(S - 1 - y) * S * 4 + i] = i % 4 === 3 ? 255 : buf[y * S * 4 + i]; x.putImageData(im, 0, 0); rt.dispose(); g.dispose(); f.dispose(); mats.forEach((m) => m.dispose()); return c;
+  }
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   /** Screen point → board plane at height y. */

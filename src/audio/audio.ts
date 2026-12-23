@@ -103,6 +103,7 @@ class Audio {
   unlockLock() { if (!this.ctx || !this.sfxOn) return; const t = this.ctx.currentTime; const s = this.hits.get('metal') || this.makeHits('metal'); this.play(s[0], 0.5, 1.5, this.sfx, t); this.play(s[1], 0.7, 0.9, this.sfx, t + 0.085); this.tone('bell', this.deg(4, 2), 0.16, this.sfx, t + 0.12, 0.5); }
   quench() { if (!this.ctx || !this.sfxOn) return; this.noise(0.5, 5200, 0.16, 900); }
   burn() { if (!this.ctx || !this.sfxOn) return; this.noise(0.7, 900, 0.5, 120); this.tone('low', this.deg(0, -1), 0.6, this.sfx, 0, 0.5); }
+  lift() { this.whoosh(); this.hit(0.7); }
   whoosh() { if (this.ctx && this.sfxOn) this.noise(0.22, 700, 0.10, 2600); }
   tick(hot: boolean) { if (this.ctx && this.sfxOn) this.tone('kalimba', this.deg(hot ? 1 : 0, 3), hot ? 0.12 : 0.06, this.sfx); }
   private noise(dur: number, f0: number, g0: number, f1: number) { const c = this.ctx!, t = c.currentTime; const s = c.createBufferSource(); s.buffer = this.notes.get('white') || (() => { const b = this.buf(1, () => Math.random() * 2 - 1); this.notes.set('white', b); return b; })(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); s.connect(f).connect(g).connect(this.sfx); s.start(t); s.stop(t + dur); }

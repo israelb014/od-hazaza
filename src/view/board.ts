@@ -32,6 +32,10 @@ export interface BoardOpts { pic?: HTMLCanvasElement | null; labels?: boolean; g
 
 export class BoardView {
   readonly root = new THREE.Group();
+  private table!: THREE.Mesh;
+  xray = false;
+  private slideX = 0; private slideTo = 0; private slideDone: (() => void) | null = null;
+  private sel: { cell: number; cb: (cell: number) => void } | null = null;
   readonly tiles: Tile[] = [];
   board!: Board;
   private atlas = new Atlas();
@@ -52,7 +56,7 @@ export class BoardView {
   private homeGlow = new THREE.Color();
   gates: { a: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
 
-  constructor(readonly stage: Stage, readonly theme: Theme, readonly ev: BoardEvents, readonly lv: Level, readonly opts: BoardOpts = {}) {
+  constructor(readonly stage: Stage, readonly theme: Theme, readonly ev: BoardEvents, public lv: Level, readonly opts: BoardOpts = {}) {
     stage.scene.add(this.root);
     this.board = new Board(lv);
     this.homeGlow.set(theme.inlay);
@@ -75,7 +79,7 @@ export class BoardView {
     // table
     const tb = surfaceMaterial({ maps: this.maps(t.table, 7), scale: 7, tint: t.tableTint, env: 0.5, bump: 1, table: true }); tb.u.uIn.value.set(this.outerW / 2, this.outerD / 2);
     const tg = new THREE.PlaneGeometry(60, 60); tg.rotateX(-Math.PI / 2); planar(tg);
-    const table = new THREE.Mesh(tg, tb); table.position.y = -0.16; table.receiveShadow = true; this.root.add(table); this.disposables.push(tg, tb);
+    const table = new THREE.Mesh(tg, tb); table.position.y = -0.16; table.receiveShadow = true; this.table = table; stage.scene.add(table); this.disposables.push(tg, tb);
     // tray floor with faint goal marks
     const fl = this.floorMat = surfaceMaterial({ maps: this.maps(t.floor, 4), scale: 4, tint: t.floorTint, floor: true, inlay: this.floorAtlas(), inlayColor: new THREE.Color(t.inlay).multiplyScalar(0.22), inlayMetal: 0.2, inlayRough: 0.6, env: 0.5 });
     const fg = new THREE.PlaneGeometry(lv.w + 0.1, lv.h + 0.1); fg.rotateX(-Math.PI / 2); planar(fg);
@@ -281,12 +285,13 @@ export class BoardView {
       const lit = new Set<number>(); for (const tr of this.lv.tracks) for (const c of this.board.trace(s.c, tr).cells) lit.add(c);
       for (const t of this.tiles) t.rail = lit.has(t.cell) ? 1 : 0;
     }
-    if (this.cursorOn) this.placeCursor();
+    if (this.cursorOn && !this.sel) this.placeCursor();
   }
 
   // ---------- input ----------
   pointerDown(px: number, py: number, id: number): boolean {
     if (!this.enabled || this.drag) return false;
+    if (this.sel) { const p = this.stage.pick(px, py, TH); if (!p) return false; const x = Math.round(p.x + (this.w - 1) / 2), y = Math.round(p.z + (this.h - 1) / 2); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false; this.selOk(y * this.w + x); return true; }
     const p = this.stage.pick(px, py, TH); if (!p) return false;
     const x = Math.round(p.x + (this.w - 1) / 2), y = Math.round(p.z + (this.h - 1) / 2);
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
@@ -483,6 +488,7 @@ export class BoardView {
       live = true; const H = this.hint; H.t += dt; const per = H.ghost ? 1.5 : 1.1, k = (H.t % per) / per; const e = clamp01((k - 0.18) / 0.5); const s = e * e * (3 - 2 * e);
       H.mesh.position.lerpVectors(H.a, H.b, H.ghost ? s : s * 0.55); (H.mesh.material as THREE.MeshBasicMaterial).opacity = clamp01(k / 0.12) * clamp01((1 - k) / 0.22) * 0.95; const sc = H.ghost ? 1.15 - 0.25 * clamp01(k / 0.15) : 1; H.mesh.scale.set(sc, 1, sc);
     }
+    if (Math.abs(this.slideTo - this.slideX) > 0.004) { this.slideX += (this.slideTo - this.slideX) * (1 - Math.exp(-dt * (this.slideTo ? 9 : 13))); this.root.position.x = this.slideX; live = move = true; if (this.slideDone && this.slideX < -9.5) { const f = this.slideDone; this.slideDone = null; f(); return false; } } else if (this.slideX !== this.slideTo) { this.slideX = this.slideTo; this.root.position.x = this.slideTo; live = move = true; }
     if (this.cursorOn) (this.cursor.material as THREE.MeshBasicMaterial).opacity = 0.9;
     const L = this.lv.pieces; const st = this.state;
     for (const t of this.tiles) {
@@ -506,8 +512,8 @@ export class BoardView {
       if (t.twin) { const w = t.q[0]; const ox = t.held ? t.hox : w ? w.ox : 0, oz = t.held ? t.hoz : w ? w.oz : 0; const on = !!(ox || oz); t.twin.visible = on; if (on) { t.twin.position.set(x + ox, t.mesh.position.y, z + oz); t.twin.rotation.copy(t.mesh.rotation); } }
       // light
       const home = p.home && this.board.isHome(t.cell, t.v) ? 1 : 0;
-      const g = t.glow * 0.9 + t.glowT * 0.55; const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g); void home;
-      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * 0.20 + (p.key ? 0.05 : 0));
+      const g = t.glow * 0.9 + t.glowT * 0.55; const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g);
+      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * 0.20 + (p.key ? 0.05 : 0) + (this.xray && home ? 0.42 : 0));
       if (p.fuse) { const out = !!(t.v & FLAG); const heat = out ? 0 : 0.35 + 0.65 * clamp01(1 - (p.fuse - st.t) / p.fuse); const cur = u.uEmber.value as number; const next = cur + (heat - cur) * (1 - Math.exp(-dt * 5)); u.uEmber.value = next; if (Math.abs(next - heat) > 0.01) live = true; }
       if (t.bands) { const open = t.v & FLAG ? 0 : 1; if (Math.abs(t.bandK - open) > 0.003) { t.bandK += (open - t.bandK) * (1 - Math.exp(-dt * 9)); live = move = true; } else t.bandK = open; const k = t.bandK; t.bands.visible = k > 0.02; t.bands.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); t.bands.rotation.y = (1 - k) * 1.6; t.bands.position.y = (1 - k) * 0.12; }
     }
@@ -546,7 +552,29 @@ export class BoardView {
       }
     }
   }
+  /** Slide the whole tray in from the side, or out and away. */
+  enter() { if (this.stage.reduced) return; this.slideX = 9; this.slideTo = 0; this.root.position.x = 9; this.stage.invalidate(true); }
+  leave() { this.enabled = false; this.drag = null; this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.slideTo = -11; this.slideDone = () => this.dispose(); this.stage.invalidate(true); }
+  // ---------- choosing a tile (tools) ----------
+  select(cb: ((cell: number) => void) | null) {
+    if (!cb) { this.sel = null; this.cursor.position.y = 0.012; this.showCursor(false); return; }
+    const c = this.tiles[Math.floor(this.tiles.length / 2)].cell; this.sel = { cell: c, cb }; this.selMark();
+  }
+  get selecting() { return !!this.sel; }
+  private selMark() { const s = this.sel!; this.cursorOn = true; this.cursor.visible = true; this.cursor.position.set(this.cx(s.cell), TH + 0.03, this.cz(s.cell)); this.stage.invalidate(); }
+  selMove(dir: number) { const s = this.sel; if (!s) return; let q = this.board.grid[s.cell * 4 + dir]; while (q >= 0 && !this.tileAt(q)) q = this.board.grid[q * 4 + dir]; if (q >= 0) { s.cell = q; this.selMark(); } }
+  selOk(cell = this.sel?.cell ?? -1) { const s = this.sel; if (s && this.tileAt(cell)) s.cb(cell); }
+  mark(cell: number) { const t = this.tileAt(cell); if (t) { t.glow = 2.4; t.shake = 0.5; this.stage.invalidate(); } }
+  /** The game changed the board itself (a tool): new level data, some tiles gone. */
+  adopt(lv: Level, s: State) {
+    this.lv = lv; this.board = new Board(lv); const ids = new Set<number>(); for (const v of s.c) if (v < WALL) ids.add(v & ID);
+    for (let i = this.tiles.length - 1; i >= 0; i--) if (!ids.has(this.tiles[i].id)) { const t = this.tiles[i]; this.tiles.splice(i, 1); const m = t.mesh; let k = 0; const stop = this.stage.add((dt) => { k += dt * 2.6; m.position.y += dt * 5; m.scale.setScalar(Math.max(0.01, 1 - k)); this.stage.invalidate(true); if (k >= 1) { this.root.remove(m); stop(); return false; } return true; }); }
+    (this.floorMat.u.uTiles.value as THREE.Vector2[]).forEach((v) => v.set(99, 99)); this.setState(s); this.drag = null;
+  }
+  private gone = false;
   dispose() {
+    if (this.gone) return; this.gone = true;
+    this.stage.scene.remove(this.table);
     this.stop(); this.clearHint(); this.stage.scene.remove(this.root); this.disposables.forEach((d) => d.dispose()); this.atlas.dispose(); this.ev.onSlide(0); this.stage.baker.trim();
   }
 }

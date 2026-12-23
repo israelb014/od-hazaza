@@ -26,8 +26,8 @@ function keyIcon(g: G, x: number, y: number, r: number) {
   g.fillRect(-r * 0.45, -r * 0.2, r * 2.4, r * 0.4); g.fillRect(r * 1.05, 0, r * 0.34, r * 0.8); g.fillRect(r * 1.6, 0, r * 0.35, r * 0.62);
   g.restore();
 }
-function turnIcon(g: G, s: number) {
-  g.save(); g.translate(s / 2, s / 2); g.lineWidth = s * 0.05; g.lineCap = 'round';
+function turnIcon(g: G, s: number, lw = 0.05) {
+  g.save(); g.translate(s / 2, s / 2); g.lineWidth = s * lw; g.lineCap = 'round';
   for (const k of [0, Math.PI]) { g.save(); g.rotate(k); g.beginPath(); g.arc(0, 0, s * 0.19, -2.7, -0.55); g.stroke(); g.translate(s * 0.19 * Math.cos(-0.45), s * 0.19 * Math.sin(-0.45)); g.rotate(1.15); g.beginPath(); g.moveTo(s * 0.075, 0); g.lineTo(-s * 0.05, -s * 0.085); g.lineTo(-s * 0.05, s * 0.085); g.closePath(); g.fill(); g.restore(); }
   g.restore();
 }
@@ -64,6 +64,7 @@ export function pieceFace(p: Piece, back: boolean): Face {
       else num(g, label, s, 0.5, mask ? 0.3 : 0.74);
     } else if (back && !mask) turnIcon(g, s);
     else if (p.key) keyIcon(g, s * 0.5, s * 0.5, s * 0.15);
+    if (p.flip && !back && !mask) { g.save(); g.translate(s * 0.64, s * 0.64); turnIcon(g, s * 0.34, 0.075); g.restore(); }
     if (p.bolt) for (const [x, y] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]]) { g.beginPath(); g.arc(x * s, y * s, s * 0.052, 0, 7); g.fill(); }
   } };
 }
