@@ -36,7 +36,7 @@ export class TrayMenu {
     const holes: THREE.Vector2[] = [];
     for (const d of list) {
       const th = d.theme || theme;
-      const mat = surfaceMaterial({ maps: maps(th.tile, 5), scale: 5, tint: th.tileTint, rough: th.tileRough, metal: th.metal, clearcoat: th.coat, bump: th.bump, inlay: this.atlas.tex, inlayColor: th.inlay, inlayRough: th.inlayRough, inlayMetal: th.inlayMetal });
+      const mat = surfaceMaterial({ maps: maps(th.tile, 5), scale: 5, tint: th.tileTint, rough: th.tileRough, metal: th.metal, clearcoat: th.coat, bump: th.bump, inlay: this.atlas.tex, inlayColor: th.id === 'marble' ? 0x94601f : th.inlay, inlayRough: th.inlayRough, inlayMetal: th.inlayMetal });
       const g = slabGeometry(d.w - 0.045, d.h - 0.045, TH, 0.11, 0.05); const m = add(g, mat, TH / 2);
       const cx = d.x + d.w / 2 - cols / 2, cz = d.y + d.h / 2 - rows / 2; m.position.set(cx, TH / 2 + 0.004, cz); mat.u.uOff.value.set(cx + 0.31, cz + 0.2);
       mat.u.uRect.value.copy(this.atlas.add(px * d.w, px * d.h, (c, w, h) => this.face(c, w, h, d), Math.max(1.2, px / 170)));
@@ -58,7 +58,7 @@ export class TrayMenu {
   }
   private face(g: CanvasRenderingContext2D, w: number, h: number, d: TrayItem) {
     g.fillStyle = g.strokeStyle = '#f00'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const text = (t: string, x: number, y: number, px: number, max: number, wt = 900) => { g.font = `${wt} ${px}px ${FACE_FONT}`; const m = g.measureText(t).width; if (m > max) g.font = `${wt} ${(px * max) / m}px ${FACE_FONT}`; g.fillText(t, x, y); };
+    const text = (t: string, x: number, y: number, px: number, max: number, wt = 900) => { g.font = `${wt} ${px}px ${FACE_FONT}`; const m = g.measureText(t).width; if (m > max) { px = (px * max) / m; g.font = `${wt} ${px}px ${FACE_FONT}`; } g.fillText(t, x, y); if (d.num === undefined) { g.lineJoin = 'round'; g.lineWidth = px * 0.035; g.strokeText(t, x, y); } }; // engraving eats the hair strokes of small letters
     const u = Math.min(w, h);
     if (d.num !== undefined) {
       g.direction = 'ltr'; text(d.num, w / 2, h * (d.stars === undefined ? 0.53 : 0.43), u * 0.52, w * 0.8);
