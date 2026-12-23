@@ -551,8 +551,9 @@ export class BoardView {
       if (t.twin) { const w = t.q[0]; const ox = t.held ? t.hox : w ? w.ox : 0, oz = t.held ? t.hoz : w ? w.oz : 0; const on = !!(ox || oz); t.twin.visible = on; if (on) { t.twin.position.set(x + ox, t.mesh.position.y, z + oz); t.twin.rotation.copy(t.mesh.rotation); } }
       // light
       const home = p.home && this.board.isHome(t.cell, t.v) ? 1 : 0;
-      const g = t.glow * 0.9 + t.glowT * 0.55; const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g);
-      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * 0.20 + (p.key ? 0.05 : 0) + (this.xray && home ? 0.2 : 0)); if (this.xray && home && !t.home) t.home = this.ring(t); if (t.home) t.home.visible = this.xray && !!home;
+      const pale = p.ice || (p.flip ? t.faceUp : !p.fuse && !p.lock && ['marble', 'ceramic'].includes(this.theme.tile)); // light on a light tile would wash its number out, so there the edge shines instead
+      const g = (t.glow * 0.9 + t.glowT * 0.55) * (p.ice ? 0.03 : pale ? 0.12 : 1); const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g);
+      (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * (pale ? 0.10 : 0.20) + (p.key ? 0.05 : 0) + (this.xray && home ? 0.2 : 0)); if (this.xray && home && !t.home) t.home = this.ring(t); if (t.home) t.home.visible = this.xray && !!home;
       if (p.fuse) { const out = !!(t.v & FLAG); const heat = out ? 0 : 0.35 + 0.65 * clamp01(1 - (p.fuse - st.t) / p.fuse); const cur = u.uEmber.value as number; const next = cur + (heat - cur) * (1 - Math.exp(-dt * 5)); u.uEmber.value = next; if (Math.abs(next - heat) > 0.01) live = true; }
       if (t.bands) { const open = t.v & FLAG ? 0 : 1; if (Math.abs(t.bandK - open) > 0.003) { t.bandK += (open - t.bandK) * (1 - Math.exp(-dt * 9)); live = move = true; } else t.bandK = open; const k = t.bandK; t.bands.visible = k > 0.02; t.bands.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); t.bands.rotation.y = (1 - k) * 1.6; t.bands.position.y = (1 - k) * 0.12; }
     }
