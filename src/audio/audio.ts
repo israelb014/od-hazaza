@@ -11,17 +11,17 @@ const M: Record<Mat, Modal> = {
   ember: { f: 255, r: [1, 2.2, 3.7, 5.9], g: [1, 0.5, 0.34, 0.2], d: [0.045, 0.03, 0.02, 0.012], noise: 0.7, nf: 1700, thump: 1, tf: 88, gain: 0.95, slide: [480, 0.6, 0.12] },
   glass: { f: 1640, r: [1, 1.34, 2.09, 2.92, 4.4], g: [0.8, 0.6, 0.5, 0.35, 0.18], d: [0.22, 0.17, 0.11, 0.06, 0.03], noise: 0.3, nf: 6000, thump: 0.5, tf: 128, gain: 0.45, slide: [2700, 1.6, 0.045] },
 };
-interface Song { root: number; scale: number[]; chords: number[][]; bar: number; pad: OscillatorType; cut: number; pluck: 'kalimba' | 'bell' | 'string' | 'glass' | 'low'; dens: number; oct: number }
+interface Song { root: number; scale: number[]; chords: number[][]; b: number[][]; vol: number; bar: number; pad: OscillatorType; cut: number; pluck: 'kalimba' | 'bell' | 'string' | 'glass' | 'low'; dens: number; oct: number }
 // chords are scale degrees
 const SONGS: Song[] = [
-  { root: 50, scale: [0, 2, 4, 5, 7, 9, 11], chords: [[0, 2, 4, 6], [3, 5, 7, 9], [5, 7, 9, 11], [4, 6, 8, 10]], bar: 6.4, pad: 'triangle', cut: 700, pluck: 'string', dens: 0.5, oct: 1 },
-  { root: 53, scale: [0, 2, 4, 6, 7, 9, 11], chords: [[0, 2, 4, 8], [1, 3, 5, 8], [5, 7, 9, 11], [4, 6, 8, 11]], bar: 6, pad: 'sine', cut: 1400, pluck: 'kalimba', dens: 0.62, oct: 2 },
-  { root: 49, scale: [0, 2, 3, 5, 7, 8, 10], chords: [[0, 4, 7, 9], [5, 7, 9, 11], [2, 4, 6, 9], [3, 5, 7, 8]], bar: 8, pad: 'sine', cut: 2200, pluck: 'glass', dens: 0.36, oct: 2 },
-  { root: 45, scale: [0, 2, 3, 5, 7, 9, 10], chords: [[0, 2, 4, 6], [3, 5, 7, 9], [0, 2, 4, 8], [6, 8, 10, 11]], bar: 4.8, pad: 'sawtooth', cut: 420, pluck: 'low', dens: 0.7, oct: 1 },
-  { root: 47, scale: [0, 1, 4, 5, 7, 8, 10], chords: [[0, 2, 4, 7], [1, 3, 5, 7], [0, 2, 4, 6], [6, 8, 10, 12]], bar: 7, pad: 'triangle', cut: 620, pluck: 'string', dens: 0.42, oct: 1 },
-  { root: 51, scale: [0, 2, 4, 5, 7, 9, 11], chords: [[0, 4, 8, 9], [5, 9, 11, 14], [3, 7, 9, 12], [4, 7, 8, 11]], bar: 7.4, pad: 'sine', cut: 1100, pluck: 'bell', dens: 0.36, oct: 1 },
-  { root: 43, scale: [0, 1, 3, 5, 7, 8, 10], chords: [[0, 4, 7, 9], [1, 5, 8, 10], [0, 4, 6, 9], [3, 5, 7, 10]], bar: 5.6, pad: 'sawtooth', cut: 330, pluck: 'low', dens: 0.6, oct: 2 },
-  { root: 48, scale: [0, 2, 4, 6, 7, 9, 10], chords: [[0, 2, 4, 6], [1, 3, 5, 7], [6, 8, 10, 12], [4, 6, 8, 11]], bar: 6.6, pad: 'triangle', cut: 1500, pluck: 'bell', dens: 0.55, oct: 2 },
+  { root: 50, scale: [0, 2, 4, 5, 7, 9, 11], chords: [[0, 2, 4, 6], [3, 5, 7, 9], [5, 7, 9, 11], [4, 6, 8, 10]], b: [[1, 3, 5, 8], [4, 6, 8, 10], [2, 4, 6, 9], [5, 7, 9, 11]], vol: 1.05, bar: 6.4, pad: 'triangle', cut: 700, pluck: 'string', dens: 0.5, oct: 1 },
+  { root: 53, scale: [0, 2, 4, 6, 7, 9, 11], chords: [[0, 2, 4, 8], [1, 3, 5, 8], [5, 7, 9, 11], [4, 6, 8, 11]], b: [[2, 4, 6, 9], [5, 7, 9, 11], [3, 5, 7, 9], [4, 6, 8, 11]], vol: 0.85, bar: 6, pad: 'sine', cut: 1400, pluck: 'kalimba', dens: 0.62, oct: 2 },
+  { root: 49, scale: [0, 2, 3, 5, 7, 8, 10], chords: [[0, 4, 7, 9], [5, 7, 9, 11], [2, 4, 6, 9], [3, 5, 7, 8]], b: [[6, 8, 10, 12], [2, 4, 6, 9], [5, 7, 9, 12], [4, 6, 8, 11]], vol: 1.0, bar: 8, pad: 'sine', cut: 2200, pluck: 'glass', dens: 0.36, oct: 2 },
+  { root: 45, scale: [0, 2, 3, 5, 7, 9, 10], chords: [[0, 2, 4, 6], [3, 5, 7, 9], [0, 2, 4, 8], [6, 8, 10, 11]], b: [[5, 7, 9, 11], [2, 4, 6, 9], [3, 5, 7, 9], [4, 6, 8, 11]], vol: 1.45, bar: 4.8, pad: 'sawtooth', cut: 420, pluck: 'low', dens: 0.7, oct: 1 },
+  { root: 47, scale: [0, 1, 4, 5, 7, 8, 10], chords: [[0, 2, 4, 7], [1, 3, 5, 7], [0, 2, 4, 6], [6, 8, 10, 12]], b: [[3, 5, 7, 10], [1, 3, 5, 8], [5, 7, 9, 12], [1, 3, 5, 7]], vol: 1.15, bar: 7, pad: 'triangle', cut: 620, pluck: 'string', dens: 0.42, oct: 1 },
+  { root: 51, scale: [0, 2, 4, 5, 7, 9, 11], chords: [[0, 4, 8, 9], [5, 9, 11, 14], [3, 7, 9, 12], [4, 7, 8, 11]], b: [[1, 5, 8, 10], [4, 8, 11, 13], [2, 6, 9, 11], [5, 7, 9, 12]], vol: 0.95, bar: 7.4, pad: 'sine', cut: 1100, pluck: 'bell', dens: 0.36, oct: 1 },
+  { root: 43, scale: [0, 1, 3, 5, 7, 8, 10], chords: [[0, 4, 7, 9], [1, 5, 8, 10], [0, 4, 6, 9], [3, 5, 7, 10]], b: [[5, 7, 9, 12], [6, 8, 10, 12], [2, 4, 6, 9], [1, 5, 8, 10]], vol: 1.5, bar: 5.6, pad: 'sawtooth', cut: 330, pluck: 'low', dens: 0.6, oct: 2 },
+  { root: 48, scale: [0, 2, 4, 6, 7, 9, 10], chords: [[0, 2, 4, 6], [1, 3, 5, 7], [6, 8, 10, 12], [4, 6, 8, 11]], b: [[3, 5, 7, 10], [1, 3, 5, 8], [5, 7, 9, 11], [4, 6, 8, 10]], vol: 1.05, bar: 6.6, pad: 'triangle', cut: 1500, pluck: 'bell', dens: 0.55, oct: 2 },
 ];
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
@@ -122,17 +122,25 @@ class Audio {
   tick(hot: boolean) { if (this.ctx && this.sfxOn) this.tone('kalimba', this.deg(hot ? 1 : 0, 3), hot ? 0.12 : 0.06, this.sfx); }
   private noise(dur: number, f0: number, g0: number, f1: number) { const c = this.ctx!, t = c.currentTime; const s = c.createBufferSource(); s.buffer = this.notes.get('white') || (() => { const b = this.buf(1, () => Math.random() * 2 - 1); this.notes.set('white', b); return b; })(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); s.connect(f).connect(g).connect(this.sfx); s.start(t); s.stop(t + dur); }
 
-  setSong(i: number) { this.song = i % SONGS.length; this.bar = 0; if (this.ctx) this.next = Math.max(this.next > this.ctx.currentTime + 2 ? this.ctx.currentTime + 1 : this.next, this.ctx.currentTime + 0.4); this.startMusic(); }
+  setSong(i: number) { this.song = i % SONGS.length; this.bar = 0; this.motif = []; if (this.ctx) this.next = Math.max(this.next > this.ctx.currentTime + 2 ? this.ctx.currentTime + 1 : this.next, this.ctx.currentTime + 0.4); this.startMusic(); }
   private startMusic() { if (!this.ctx || this.timer) return; this.next = this.ctx.currentTime + 0.4; this.timer = window.setInterval(() => this.sched(), 500); }
+  private motif: (number | null)[] = [];
+  private newMotif(dens: number): (number | null)[] { let at = Math.floor(Math.random() * 4); const up = Math.random() < 0.5 ? 1 : -1; return Array.from({ length: 8 }, (_, i) => { if (i && Math.random() > dens * (i % 2 ? 0.7 : 1.15)) return null; const v = at; at = Math.max(0, Math.min(7, at + (Math.random() < 0.7 ? up : -up) * (Math.random() < 0.75 ? 1 : 2))); if (at === v) at = v ? v - 1 : 1; return v; }); }
   private sched() {
     const c = this.ctx!; if (c.state !== 'running' || !this.musicOn) { this.next = Math.max(this.next, c.currentTime + 0.3); return; }
     while (this.next < c.currentTime + 1.2) {
-      const s = SONGS[this.song], ch = s.chords[this.bar % s.chords.length], t = this.next, B = s.bar;
+      const s = SONGS[this.song], form = Math.floor(this.bar / 4) % 4, k = this.bar % 4, ch = (form === 2 ? s.b : s.chords)[k], t = this.next, B = s.bar;
       const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.setValueAtTime(s.cut * 0.6, t); f.frequency.linearRampToValueAtTime(s.cut * (1.1 + this.energy * 0.8), t + B * 0.5); f.frequency.linearRampToValueAtTime(s.cut * 0.6, t + B + 2);
-      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(s.pad === 'sawtooth' ? 0.050 : s.pad === 'sine' ? 0.085 : 0.075, t + B * 0.38); g.gain.linearRampToValueAtTime(0, t + B + 2.2); f.connect(g); g.connect(this.mus); this.wire();
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((s.pad === 'sawtooth' ? 0.050 : s.pad === 'sine' ? 0.085 : 0.075) * s.vol, t + B * 0.38); g.gain.linearRampToValueAtTime(0, t + B + 2.2); f.connect(g); g.connect(this.mus); this.wire();
       ch.forEach((d, i) => { for (const det of [-4, 5]) { const o = c.createOscillator(); o.type = s.pad; o.frequency.value = hz(this.deg(d, 0)); o.detune.value = det + (i - 1.5) * 1.5; o.connect(f); o.start(t); o.stop(t + B + 2.3); } });
-      const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = hz(this.deg(ch[0], -1)); const bg = c.createGain(); bg.gain.setValueAtTime(0, t); bg.gain.linearRampToValueAtTime(0.13, t + 0.5); bg.gain.linearRampToValueAtTime(0, t + B + 0.6); b.connect(bg).connect(this.mus); b.start(t); b.stop(t + B + 0.7);
-      const steps = 8; let prev = -1; for (let i = 0; i < steps; i++) { if (Math.random() > s.dens * (i % 2 ? 0.62 : 1) + this.energy * 0.25) continue; let n = Math.floor(Math.random() * ch.length); if (n === prev) n = (n + 1) % ch.length; prev = n; const when = t + (i / steps) * B + (Math.random() - 0.5) * 0.03; this.tone(s.pluck, this.deg(ch[n] + (Math.random() < 0.2 ? 7 : 0), s.oct), 0.10 + Math.random() * 0.09, this.mus, when, 0.0, (Math.random() - 0.5) * 0.9); }
+      const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = hz(this.deg(ch[0], -1)); const bg = c.createGain(); bg.gain.setValueAtTime(0, t); bg.gain.linearRampToValueAtTime(0.13 * Math.min(1.15, s.vol), t + 0.5); bg.gain.linearRampToValueAtTime(0, t + B + 0.6); b.connect(bg).connect(this.mus); b.start(t); b.stop(t + B + 0.7);
+      // A short motif is stated, answered, varied and closed over every four bars, so the tune is something to remember.
+      if (k === 0 && (form === 0 || form === 2 || !this.motif.length)) this.motif = this.newMotif(s.dens);
+      if (this.bar % 16 !== 15) this.motif.forEach((m, i) => {
+        if (m === null || (k === 3 && i > 4)) return; if (k === 2 && i % 2 && Math.random() < 0.5) return;
+        const n = ch[m % 4] + (m > 3 ? 7 : 0) + (k === 1 && i === 6 ? 1 : 0); this.tone(s.pluck, this.deg(n, s.oct), (i === 0 ? 0.17 : 0.11 + Math.random() * 0.05) * s.vol, this.mus, t + (i / 8) * B + (Math.random() - 0.5) * 0.03, 0, ((m % 4) - 1.5) * 0.28);
+        if (this.energy > 0.5 && i % 4 === 0) this.tone(s.pluck, this.deg(n, s.oct) + 12, 0.05 * s.vol, this.mus, t + (i / 8) * B + 0.02, 0, 0.5);
+      });
       this.bar++; this.next += B;
     }
   }
