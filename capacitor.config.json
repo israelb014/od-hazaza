@@ -1,0 +1,6 @@
+{
+  "appId": "com.ibfix.odhazaza",
+  "appName": "עוד הזזה",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#1a120c", "allowMixedContent": false }
+}

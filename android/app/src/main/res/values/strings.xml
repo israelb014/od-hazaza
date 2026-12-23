@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">עוד הזזה</string>
+    <string name="title_activity_main">עוד הזזה</string>
+    <string name="package_name">com.ibfix.odhazaza</string>
+    <string name="custom_url_scheme">com.ibfix.odhazaza</string>
+</resources>
