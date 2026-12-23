@@ -9,7 +9,8 @@ export const SURF = {
 export type Surf = keyof typeof SURF;
 
 const NOISE = /* glsl */ `
-float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)+seed*.137); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+// whole-number hash: the same corner gives the same value from every cell and on every graphics chip, so no lines show between cells
+float h21(vec2 p){ uvec2 v=uvec2(ivec2(floor(p*512.+.5)))+uint(int(seed*64.)); v=v*1664525u+1013904223u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; return float(v.x>>8u)/16777216.; }
 vec2 h22(vec2 p){ float n=h21(p); return vec2(n,h21(p+n+3.7)); }
 vec2 g2(vec2 p){ float a=h21(p)*6.2831853; return vec2(cos(a),sin(a)); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); vec2 u=f*f*f*(f*(f*6.-15.)+10.);
@@ -20,7 +21,7 @@ float ridge(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*(1.-abs(vn(p)*2
 vec3 worley(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 o=h22(i+g); float d=length(g+o-f); if(d<a){b=a;a=d;id=h21(i+g+9.);} else if(d<b)b=d; } return vec3(a,b,id); }
 `;
 
-const FRAG = /* glsl */ `precision highp float;
+const FRAG = /* glsl */ `precision highp float; precision highp int;
 varying vec2 vUv; uniform int kind; uniform int pass_; uniform float seed; uniform float scale; uniform float texel;
 ${NOISE}
 // returns albedo, writes roughness and height

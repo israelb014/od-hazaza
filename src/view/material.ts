@@ -50,7 +50,12 @@ float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
  if(vW.x<uClip.x||vW.z<uClip.y||vW.x>uClip.z||vW.z>uClip.w) discard;
 #endif
  vec2 suv=(vSlab+uOff)*uScale+.5; gA=texture2D(mapA,suv); vec4 gB=texture2D(mapB,suv);
- vec3 alb=gA.rgb*gA.rgb*uTint; gSlope=(gB.xy-.5)*2.*uBump; gInl=0.; gPaint=0.; gLight=0.; gAO=1.;
+ // the maps repeat as mirrors: slopes turn with them, and on the wide table the fold is hidden under a second, shifted sample
+ gSlope=(gB.xy-.5)*2.*(1.-2.*mod(floor(suv),2.));
+#ifdef TABLE
+ { vec2 fo=abs(suv-floor(suv+.5)); vec2 su2=suv+vec2(.5,.43); vec4 A2=texture2D(mapA,su2),B2=texture2D(mapB,su2); vec2 wb=.011*sin(suv.yx*61.+4.*sin(suv.yx*23.))+.006*sin(suv.yx*173.+suv*90.); float k=1.-smoothstep(.077,.083,min(fo.x+wb.x,fo.y+wb.y)); gA=mix(gA,A2,1.-smoothstep(.045,.125,min(fo.x,fo.y))); gSlope=mix(gSlope,(B2.xy-.5)*2.*(1.-2.*mod(floor(su2),2.)),k); }
+#endif
+ vec3 alb=gA.rgb*gA.rgb*uTint; gSlope*=uBump; gInl=0.; gPaint=0.; gLight=0.; gAO=1.;
 #ifdef TWOTONE
  { float L=dot(alb,vec3(.33)); float dk=smoothstep(.004,-.004,vLy*uDark); vec3 onyx=mix(vec3(.016,.017,.020),vec3(.42,.27,.10),pow(clamp(1.-L*1.32,0.,1.),2.2)*.9); alb=mix(alb,onyx,dk);
    float seam=1.-smoothstep(.006,.014,abs(vLy)); gInl=max(gInl,seam); }
