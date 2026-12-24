@@ -94,6 +94,8 @@ export class TrayMenu {
   private put(x: number) { this.x = x; this.root.position.x = x; this.table.position.x = -x; this.tb.u.uPos.value = this.fl.u.uPos.value = x; }
   /** Puts the buttons where the tiles are, now and not on the next frame. */
   settle() { this.place(); }
+  /** Only the table: a real background for the pages. */
+  bare() { this.to = -60; this.put(-60); this.stage.invalidate(true); return this; }
   /** Slides in from the side, as boards do. */
   enter() { if (this.stage.reduced) return; this.to = 0; this.put(9); this.place(); this.stage.invalidate(true); }
   /** One tile was picked: it rises, the others sink. */

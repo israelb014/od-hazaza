@@ -1,6 +1,6 @@
 // A board on screen, in any mode: input → rules → view, sound, touch, clock, hints and saving.
 import { Session, starsFor, starLimits, SessionSave } from '../core/session';
-import { EMPTY, FLAG, ID, Level, Move, WALL, State } from '../core/engine';
+import { EMPTY, FACE, FLAG, ID, Level, Move, WALL, State } from '../core/engine';
 import { BoardView } from '../view/board';
 import type { Stage } from '../view/stage';
 import type { Theme } from '../data/themes';
@@ -34,10 +34,10 @@ export class Play {
     const p = this.sess.lv.pieces[v & ID]; const pan = this.view.cx(cell) / 3;
     if (k === 'hit') { audio.hit(pow, p.ice ? 'ice' : p.fuse ? 'ember' : p.flip ? 'stone' : p.lock ? 'metal' : undefined, pan); buzz('land', pow); }
     else if (k === 'flip') audio.whoosh(); else if (k === 'gate') { audio.whoosh(); P.st.gates++; }
-    else if (k === 'home') { const id = v & ID; const now = performance.now(); if (!this.seen.has(id)) { this.seen.add(id); this.streak = now - this.lastHome < 3200 ? this.streak + 1 : 0; this.lastHome = now; this.view.setStreak(this.streak); audio.home(this.streak); buzz('tick'); audio.energy = Math.min(1, this.streak / 6); } }
+    else if (k === 'home') { if (performance.now() < this.quiet) return; const id = v & ID; const now = performance.now(); if (!this.seen.has(id)) { this.seen.add(id); this.streak = now - this.lastHome < 3200 ? this.streak + 1 : 0; this.lastHome = now; this.view.setStreak(this.streak); audio.home(this.streak); buzz('tick'); audio.energy = Math.min(1, this.streak / 6); } }
   }
   move(ms: Move[]) {
-    if (this.done || this.paused) return; const before = this.sess.state, bk = this.plan ? this.key() : ''; const did = this.sess.push(ms);
+    if (this.done || this.paused) return; this.unpeek(); const before = this.sess.state, bk = this.plan ? this.key() : ''; const did = this.sess.push(ms);
     if (!did.length) { if (ms[0]) this.view.shake(ms[0].cell); audio.blocked(); return; }
     if (bk) this.follow(did, bk);
     if (!this.started) { this.started = true; this.hooks.firstMove?.(); }
@@ -51,10 +51,19 @@ export class Play {
     else if (lv.pieces.some((p) => p.fuse)) { let low = 99; for (const v of after.c) if (v < WALL && !(v & FLAG) && lv.pieces[v & ID].fuse) low = Math.min(low, lv.pieces[v & ID].fuse! - after.t); if (low <= 5) audio.tick(low <= 3); }
     this.hooks.changed();
   }
+  /** The real tiles glide to where they belong, and back. The game itself does not change. */
+  peeking = 0; private quiet = 0;
+  peek(ms: number, snap = false) {
+    if (this.done || this.busy || this.paused || this.peeking) return; const { lv, state } = this.sess, n = this.sess.board.n, c = new Uint8Array(n).fill(EMPTY), rest: number[] = []; for (let i = 0; i < n; i++) if (state.c[i] === WALL) c[i] = WALL;
+    for (const v of state.c) if (v < WALL) { const id = v & ID, h = lv.pieces[id].home, face = h ? h.findIndex((x) => x >= 0 && c[x] === EMPTY) : -1; if (h && face >= 0) c[h[face]] = id | (face ? FACE : 0) | (v & FLAG); else rest.push(v); }
+    for (const v of rest) c[c.indexOf(EMPTY)] = v;
+    this.view.cancelDrag(); this.view.clearHint(); this.view.enabled = false; this.quiet = Infinity; this.view.setState({ c, t: state.t, dead: false }, snap); this.peeking = window.setTimeout(() => this.unpeek(), ms); this.hooks.changed();
+  }
+  unpeek(back = true) { if (!this.peeking) return; clearTimeout(this.peeking); this.peeking = 0; this.quiet = performance.now() + 700; if (this.done) return; this.view.enabled = !this.sess.state.dead; if (back) this.view.setState(this.sess.state); this.hooks.changed(); }
   private finish() { this.done = true; this.view.enabled = false; P.st.solved++; this.hooks.solved(); }
-  undo(): boolean { if (this.done || this.busy || !this.sess.undo()) { audio.blocked(); return false; } this.free = this.free.filter((i) => i < this.sess.steps); P.st.undos++; this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.18); buzz('tick'); this.hooks.changed(); return true; }
+  undo(): boolean { this.unpeek(); if (this.done || this.busy || !this.sess.undo()) { audio.blocked(); return false; } this.free = this.free.filter((i) => i < this.sess.steps); P.st.undos++; this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.18); buzz('tick'); this.hooks.changed(); return true; }
   /** Mid-board the clock and used hints stay. After a solved board it is a new try from zero. */
-  restart() { if (this.busy) return; const ms = this.sess.ms; this.sess.restart(); this.free = []; if (this.done) { this.hints = 0; this.started = false; this.streak = 0; } else this.sess.ms = ms; this.done = false; this.seen.clear(); this.sync(); this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.4); this.hooks.changed(); }
+  restart() { if (this.busy) return; this.unpeek(false); const ms = this.sess.ms; this.sess.restart(); this.free = []; if (this.done) { this.hints = 0; this.started = false; this.streak = 0; } else this.sess.ms = ms; this.done = false; this.seen.clear(); this.sync(); this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.4); this.hooks.changed(); }
   tick(dt: number) { if (!this.paused && !this.done && this.started) this.sess.ms += dt * 1000; }
   private key() { return this.sess.state.c.join() + '|' + (this.sess.lv.pieces.some((p) => p.fuse) ? this.sess.state.t : ''); }
   /** The next moves of a real solution from here. null = none exists, undefined = not found in time. */
@@ -66,12 +75,12 @@ export class Play {
   /** Keeps a known solution in step with the board, so repeated hints are instant. */
   private follow(ms: Move[], beforeKey: string) { const p = this.plan; if (!p || p.key !== beforeKey) return; for (const m of ms) { const x = p.moves[0]; if (!x || x.cell !== m.cell || x.dir !== m.dir || x.dist !== m.dist) { this.plan = null; return; } p.moves = p.moves.slice(1); } p.key = this.key(); }
   /** Plays moves one after the other. */
-  async auto(ms: Move[], gap = 130) { this.busy = true; this.view.cancelDrag(); this.view.enabled = false; for (const m of ms) { while (this.paused && !this.done) await new Promise((r) => setTimeout(r, 80)); if (this.done) break; this.move([m]); await new Promise((r) => setTimeout(r, gap)); } this.busy = false; if (!this.done && !this.sess.state.dead) this.view.enabled = true; }
+  async auto(ms: Move[], gap = 130) { this.unpeek(); this.busy = true; this.view.cancelDrag(); this.view.enabled = false; for (const m of ms) { while (this.paused && !this.done) await new Promise((r) => setTimeout(r, 80)); if (this.done) break; this.move([m]); await new Promise((r) => setTimeout(r, gap)); } this.busy = false; if (!this.done && !this.sess.state.dead) this.view.enabled = true; }
   /** Tools: rewrite the board from its present cells. */
   rebase(cells: Uint8Array, lost: number | null) {
     const lv = this.sess.lv, t = this.sess.state.t, c = cells.slice(); const pieces = lv.pieces; for (let i = 0; i < c.length; i++) if (c[i] < WALL && pieces[c[i] & ID].fuse) c[i] |= FLAG; // a tool puts the fuses out: what was left on them might not be enough any more
     if (lost !== null) { const cell = c.findIndex((v) => v < WALL && (v & ID) === lost); if (lv.pieces[lost].key && !c.some((v) => v < WALL && (v & ID) !== lost && lv.pieces[v & ID].key)) for (let i = 0; i < c.length; i++) if (c[i] < WALL && lv.pieces[c[i] & ID].lock) c[i] |= FLAG; if (cell >= 0) c[cell] = EMPTY; }
     this.base += t - this.free.length; this.free = []; const ms = this.sess.ms; this.sess = new Session({ ...lv, pieces, start: Array.from(c), sol: undefined }); this.sess.ms = ms; this.plan = null; this.view.adopt(this.sess.lv, this.sess.state); if (this.sess.solved) this.finish(); this.hooks.changed();
   }
-  dispose(slide = false) { this.done = true; if (slide) this.view.leave(); else this.view.dispose(); save(); }
+  dispose(slide = false) { clearTimeout(this.peeking); this.peeking = 0; this.done = true; if (slide) this.view.leave(); else this.view.dispose(); save(); }
 }
