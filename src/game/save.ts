@@ -1,5 +1,6 @@
 import { Session, type SessionSave } from '../core/session';
 import type { RunSave } from './run';
+import { UPGRADES } from './upgrades';
 export interface LevelRec { s: number; m: number; ms: number }
 export interface ClassicRec { ms: number; msMoves: number; moves: number; ghost?: { save: SessionSave } }
 export interface Settings { sfx: boolean; music: boolean; sfxVol: number; musicVol: number; haptics: boolean; reduced: boolean; cb: boolean; quality: 'auto' | 'low' | 'mid' | 'high'; theme: string; pic: string; song: number; sound: string }
@@ -26,11 +27,21 @@ const nums = (x: unknown): Record<string, number> => Object.fromEntries(Object.e
 const like = <T extends object>(d: T, x: unknown): T => { const o = obj(x), out = { ...d } as Rec; for (const k in d) { const v = o[k], t = typeof (d as Rec)[k]; if (typeof v === t && (t !== 'number' || Number.isFinite(v)) && (t !== 'string' || word(v))) out[k] = v; } return out as T; };
 const recs = (x: unknown): Record<string, LevelRec> => { const out: Record<string, LevelRec> = {}; for (const [k, v] of Object.entries(obj(x))) { const r = nums(v); if (word(k) && r.s >= 1 && Number.isFinite(r.m)) out[k] = { s: Math.min(3, Math.floor(r.s)), m: r.m, ms: r.ms || 0 }; } return out; };
 const classics = (x: unknown): Record<string, ClassicRec> => { const out: Record<string, ClassicRec> = {}; for (const [k, v] of Object.entries(obj(x))) { const r = nums(v); if (!word(k) || !Number.isFinite(r.ms) || !Number.isFinite(r.moves)) continue; const g = obj(obj(v).ghost).save as SessionSave | undefined; let ok = false; try { ok = !!g && Session.restore(g).board.n > 0; } catch { /* a ghost that cannot run is left out */ } out[k] = { ms: r.ms, msMoves: r.msMoves ?? r.moves, moves: r.moves, ...(ok ? { ghost: { save: g! } } : {}) }; } return out; };
+/** A saved board comes back only if it can really be played; anything else is left out, and the rest of the progress stays. */
+const plays = (x: unknown): boolean => { try { const v = x as SessionSave; if (!v?.lv?.pieces?.length || !v.lv.start?.length) return false; const q = Session.restore(v); return q.board.n === v.lv.w * v.lv.h && q.state.c.length === q.board.n && q.state.c.some((c) => c === 255); } catch { return false; } };
+const resumes = (x: unknown): Profile['resume'] => {
+  const out: Rec = {}; for (const [k, v] of Object.entries(obj(x))) {
+    const r = obj(v); if (r.mode !== k) continue; if (k !== 'run' || r.s) { if (!plays(r.s)) { if (k !== 'run') continue; r.s = null; delete r.extra; } }
+    if (k === 'journey' && !(Number.isInteger(r.w) && Number.isInteger(r.l) && (r.w as number) >= 0 && (r.w as number) < 8 && (r.l as number) >= 0 && (r.l as number) < 20)) continue; if (k === 'daily' && typeof r.day !== 'string') continue;
+    if (k === 'run') { const u = obj(r.run); if (!['seed', 'round', 'time', 'score'].every((q) => Number.isFinite(u[q])) || !Array.isArray(u.ups)) continue; const known = (a: unknown) => (Array.isArray(a) ? a.filter((id) => UPGRADES.some((q) => q.id === id)) : undefined); r.run = { ...u, ups: known(u.ups), ...(u.pending ? { pending: known(u.pending) } : {}) }; if (u.pending && !(r.run as { pending: string[] }).pending?.length) delete (r.run as Rec).pending; }
+    out[k] = r;
+  } return out as Profile['resume'];
+};
 /** Any older or partial save is merged onto today's shape: nothing the player earned is dropped. */
 export function migrate(x: unknown): Profile {
   const f = fresh(); if (!x || typeof x !== 'object') return f; const o = x as Partial<Profile>;
   const ups = o.best?.ups; const set = like(f.set, o.set); if (!['auto', 'low', 'mid', 'high'].includes(set.quality)) set.quality = 'auto';
-  return { v: 1, best: { ...like(f.best, o.best), ...(Array.isArray(ups) ? { ups: ups.filter(word) } : {}) }, st: like(f.st, o.st), set, levels: recs(o.levels), classic: classics(o.classic), daily: recs(o.daily), ach: nums(o.ach), upsUsed: nums(o.upsUsed), known: nums(o.known), resume: { ...obj(o.resume) }, seen: Array.isArray(o.seen) ? o.seen.filter(word) : [], ...(Number.isFinite(o.gen) ? { gen: o.gen } : {}), ...(word(o.active) ? { active: o.active } : {}) };
+  return { v: 1, best: { ...like(f.best, o.best), ...(Array.isArray(ups) ? { ups: ups.filter(word) } : {}) }, st: like(f.st, o.st), set, levels: recs(o.levels), classic: classics(o.classic), daily: recs(o.daily), ach: nums(o.ach), upsUsed: nums(o.upsUsed), known: nums(o.known), resume: resumes(o.resume), seen: Array.isArray(o.seen) ? o.seen.filter(word) : [], ...(Number.isFinite(o.gen) ? { gen: o.gen } : {}), ...(word(o.active) ? { active: o.active } : {}) };
 }
 export let P: Profile = fresh();
 export function load() { let first = false; try { first = !localStorage.getItem(KEY); P = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { try { P = migrate(JSON.parse(localStorage.getItem(KEY + '.bak') || 'null')); } catch { P = fresh(); } } if (first && matchMedia('(prefers-reduced-motion: reduce)').matches) P.set.reduced = true; }

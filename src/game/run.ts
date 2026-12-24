@@ -71,6 +71,7 @@ export class Run {
   get cleanMax() { const o = this.lv.opt || 8; return o + 2 + Math.floor(o * 0.15); }
   /** The upgrade that slows the clock right now. */
   get half() { return this.tempoOn ? 'tempo' : this.n('last10') && this.time < 10 ? 'last10' : ''; }
+  get quarter() { return this.tempoOn && this.n('last10') > 0 && this.time < 10; }
   get tempoOn() { return this.n('tempo') > 0 && this.quick.length >= 5; }
 
   begin(b: { lv: Level; mods: Mod[] }) {
@@ -160,7 +161,7 @@ export class Run {
   /** Remembers how much of the clock was gone at each step, for "rewind". */
   mark(steps: number) { this.marks[steps - 1] = this.spent; }
   /** Undoing the step number `steps`: gives back exactly what the clock lost since it was made. */
-  rewind(steps: number) { const m = this.marks[steps - 1]; if (m === undefined || !this.n('rewind')) return; this.time = Math.min(this.cap, this.time + Math.max(0, Math.min(20, this.spent - m))); this.spent = m; this.marks.length = steps - 1; }
+  rewind(steps: number) { const t0 = this.time; const m = this.marks[steps - 1]; if (m === undefined || !this.n('rewind')) return; this.time = Math.min(this.cap, this.time + Math.max(0, Math.min(20, this.spent - m))); this.spent = m; if (this.time - t0 >= 0.3) this.events.push({ t: 'time', v: this.time - t0, why: 'rewind' }); this.marks.length = steps - 1; }
   /** What this board already paid out, so closing the game in the middle changes nothing. */
   boardState(): BoardSave { return { homes: [...this.homes], rows: [...this.rows], cols: [...this.cols], opened: [...this.opened], magnets: [...this.magnets], tools: { ...this.toolsLeft }, paid: { ...this.paid }, bt: this.boardTime, started: this.started, touched: this.touched, far: this.far, frozen: this.frozen, spent: this.spent, marks: [...this.marks] }; }
   restoreBoard(b: Partial<BoardSave>) {

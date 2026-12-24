@@ -299,3 +299,4 @@ body:has(.fin) #gl{filter:blur(9px)}.fin{padding:8px;box-sizing:border-box}
 .part{font:900 24px/1 var(--serif);color:var(--acc);margin:14px 4px 0}
 @media (min-aspect-ratio:6/5) and (max-width:1599px){.clock .m{font-size:0;inset-inline-start:auto;left:8px}}
 .mine .f.line{scroll-margin-bottom:96px}
+@media (max-width:340px){.line{gap:9px;padding:9px 10px}.line .val{font-size:16px}.line .tx b{font-size:19px}}
