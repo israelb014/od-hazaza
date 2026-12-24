@@ -18,6 +18,6 @@ document.documentElement.dataset.in = 'touch';
     app.boot();
   } catch (e) {
     console.error(e);
-    document.getElementById('ui')!.innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;font-size:20px">המשחק צריך תצוגה עם WebGL 2. נסה דפדפן מעודכן או את גרסת ההורדה.</div>';
+    document.getElementById('ui')!.innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;font-size:20px">המשחק צריך תצוגה עם WebGL 2. כדאי לנסות דפדפן מעודכן או את גרסת ההורדה.</div>';
   }
 })();

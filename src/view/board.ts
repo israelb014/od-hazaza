@@ -15,7 +15,7 @@ interface Tile {
   id: number; v: number; cell: number;
   mesh: THREE.Mesh; mat: SurfMat; twin?: THREE.Mesh; twinMat?: SurfMat;
   x: number; z: number; vx: number; vz: number; y: number; vy: number;
-  q: Way[]; seq: number; held: boolean; hx: number; hz: number; hox: number; hoz: number;
+  back?: { d0: number; k: number; dir: number; ox: number; oz: number } | null; q: Way[]; seq: number; held: boolean; hx: number; hz: number; hox: number; hoz: number;
   glow: number; glowT: number; shake: number; hop: number; faceUp: boolean;
   home?: THREE.Mesh; bands?: THREE.Group; bandK: number; fuse?: { mesh: THREE.Mesh; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; n: number; out: number };
   rail: number; bounce: number; dir: number;
@@ -370,7 +370,7 @@ export class BoardView {
     }
     this.applyDrag();
   }
-  private releaseHeld() { for (const t of this.tiles) if (t.held) { t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: false, v: 0, snd: 0 }); } }
+  private releaseHeld() { for (const t of this.tiles) if (t.held) { const d0 = Math.hypot(t.hx, t.hz); if (d0 > 0.03 && (t.hox || t.hoz || this.lv.pieces[t.id].flip)) t.back = { d0, k: Math.min(1, d0), dir: t.dir, ox: t.hox, oz: t.hoz }; t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: false, v: 0, snd: 0 }); } }
   /** Taken by the finger before its slide was over: whatever that slide still had to do happens now. */
   private settle(t: Tile) {
     const q = t.q.splice(0); if (q.filter((w) => w.flip).length % 2) { t.faceUp = !t.faceUp; this.swapFaces(t); } const real = q.filter((w) => w.snd); if (!real.length) return;
@@ -579,16 +579,18 @@ export class BoardView {
       t.glow *= Math.exp(-dt * 3.6); if (t.glow < 0.01) t.glow = 0; else live = true;
       if (Math.abs(t.glowT - t.rail) > 0.01) { t.glowT += (t.rail - t.glowT) * (1 - Math.exp(-dt * 11)); live = true; }
       let x = t.x + t.hx, z = t.z + t.hz, rot = 0, ax = 0;
+      // let go half-way: the turn, and the half that shows at the far gate, go back together with the slide
+      if (t.back) { const w = t.q[0]; if (t.held || !w || w.flip || w.ox || w.oz) t.back = null; else t.back.k = Math.min(t.back.k, Math.min(1, t.back.d0) * clamp01(Math.hypot(t.x - w.x, t.z - w.z) / t.back.d0)); }
       // turning over
       if (p.flip) {
         let k = 0, dir = t.dir; const w = t.q[0];
-        if (t.held) k = Math.min(1, Math.hypot(t.hx, t.hz)); else if (w?.flip) k = clamp01(Math.hypot(t.x - w.sx, t.z - w.sz) / Math.max(0.001, Math.min(1, Math.hypot(w.x - w.sx, w.z - w.sz)))); else if (this.turnT >= 0 && !w) { const a = clamp01((this.turnT - 0.25) / 0.5) - clamp01((this.turnT - 1.4) / 0.5); k = a * a * (3 - 2 * a); dir = 0; }
-        if (k > 0) { if (w) dir = Math.abs(w.x - w.sx) > Math.abs(w.z - w.sz) ? (w.x > w.sx ? 0 : 2) : w.z > w.sz ? 1 : 3; rot = k * Math.PI; ax = dir; t.mat.u.uMir.value.set(dir === 0 || dir === 2 ? 1 : 0, dir === 1 || dir === 3 ? 1 : 0); }
+        if (t.held) k = Math.min(1, Math.hypot(t.hx, t.hz)); else if (w?.flip) k = clamp01(Math.hypot(t.x - w.sx, t.z - w.sz) / Math.max(0.001, Math.min(1, Math.hypot(w.x - w.sx, w.z - w.sz)))); else if (t.back) { k = t.back.k; dir = t.back.dir; } else if (this.turnT >= 0 && !w) { const a = clamp01((this.turnT - 0.25) / 0.5) - clamp01((this.turnT - 1.4) / 0.5); k = a * a * (3 - 2 * a); dir = 0; }
+        if (k > 0) { if (w && !t.back) dir = Math.abs(w.x - w.sx) > Math.abs(w.z - w.sz) ? (w.x > w.sx ? 0 : 2) : w.z > w.sz ? 1 : 3; rot = k * Math.PI; ax = dir; t.mat.u.uMir.value.set(dir === 0 || dir === 2 ? 1 : 0, dir === 1 || dir === 3 ? 1 : 0); }
       }
       const lift = rot ? Math.sin(rot) * 0.40 : 0;
       t.mesh.position.set(x + sh, TH / 2 + t.y + lift + 0.004, z);
       if (p.flip) { t.mesh.rotation.set(ax === 1 ? rot : ax === 3 ? -rot : 0, 0, ax === 0 ? -rot : ax === 2 ? rot : 0); }
-      if (t.twin) { const w = t.q[0]; const ox = t.held ? t.hox : w ? w.ox : 0, oz = t.held ? t.hoz : w ? w.oz : 0; const on = !!(ox || oz); t.twin.visible = on; if (on) { t.twin.position.set(x + ox, t.mesh.position.y, z + oz); t.twin.rotation.copy(t.mesh.rotation); } }
+      if (t.twin) { const w = t.q[0]; const ox = t.held ? t.hox : t.back ? t.back.ox : w ? w.ox : 0, oz = t.held ? t.hoz : t.back ? t.back.oz : w ? w.oz : 0; const on = !!(ox || oz); t.twin.visible = on; if (on) { t.twin.position.set(x + ox, t.mesh.position.y, z + oz); t.twin.rotation.copy(t.mesh.rotation); } }
       // light
       const home = p.home && this.board.isHome(t.cell, t.v) ? 1 : 0;
       const pale = p.ice || (p.flip ? t.faceUp : !p.fuse && !p.lock && ['marble', 'ceramic'].includes(this.theme.tile)); // light on a light tile would wash its number out, so there the edge shines instead

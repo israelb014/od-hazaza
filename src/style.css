@@ -289,3 +289,13 @@ body:has(.fin) #gl{filter:blur(9px)}.fin{padding:8px;box-sizing:border-box}
 @media (max-aspect-ratio:1199/1000){body:has(.sheet) .race{display:none}}@media (max-aspect-ratio:1199/1000) and (max-height:620px){.race{bottom:calc(var(--sb) + 104px);gap:5px}.race i{height:9px}}
 @media (max-aspect-ratio:1199/1000) and (min-width:700px) and (min-height:800px){.race{bottom:calc(var(--sb) + 156px)}}
 .panel{padding:8px;box-sizing:border-box}.f{scroll-margin-block:14px} /* room for the focus frame inside scrolling boxes */
+.chip.up.beat{animation:beat .7s cubic-bezier(.2,.9,.3,1.2)}@keyframes beat{25%{scale:1.55;color:#fff;box-shadow:0 0 18px var(--acc)}}
+.chip.up b{font:900 1em/1 var(--serif)}.chip.up.late{opacity:.5}
+.clock .m{position:absolute;inset:0 auto 0 12px;z-index:1;display:flex;direction:rtl;align-items:center;gap:5px;font:800 15px/1 var(--sans);color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}.clock .m .i{width:19px;height:19px;filter:drop-shadow(0 1px 2px #000)}
+.clock.half i{background-image:repeating-linear-gradient(115deg,#0000 0 14px,#0004 14px 22px),linear-gradient(180deg,#fff3d0,var(--acc) 34%,color-mix(in srgb,var(--acc) 66%,#381600))}.clock.ice{box-shadow:inset 0 2px 5px #000,0 0 0 3px #e4f6ff,0 0 16px #8fd6ff}
+@media (min-width:1600px) and (min-aspect-ratio:6/5){.clock .m{font-size:22px}.clock .m .i{width:30px;height:30px}}
+.plate .note{background:#0b1a26c4;border-radius:12px;padding:6px 9px;box-sizing:border-box}
+.panel.mine{gap:9px}.panel.mine h2{margin-bottom:2px}.panel.mine .btn.main{position:sticky;bottom:0;margin-top:6px;min-height:64px}
+.part{font:900 24px/1 var(--serif);color:var(--acc);margin:14px 4px 0}
+@media (min-aspect-ratio:6/5) and (max-width:1599px){.clock .m{font-size:0;inset-inline-start:auto;left:8px}}
+.mine .f.line{scroll-margin-bottom:96px}

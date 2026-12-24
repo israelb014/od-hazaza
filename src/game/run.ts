@@ -69,6 +69,8 @@ export class Run {
   get multiplier() { return (1 + Math.min(this.streak, 10) * 0.1) * (this.n('gamble') ? 2 : 1); }
   /** Most moves that still count as a clean solve. */
   get cleanMax() { const o = this.lv.opt || 8; return o + 2 + Math.floor(o * 0.15); }
+  /** The upgrade that slows the clock right now. */
+  get half() { return this.tempoOn ? 'tempo' : this.n('last10') && this.time < 10 ? 'last10' : ''; }
   get tempoOn() { return this.n('tempo') > 0 && this.quick.length >= 5; }
 
   begin(b: { lv: Level; mods: Mod[] }) {
@@ -102,13 +104,13 @@ export class Run {
     if (this.time <= 0) { if (this.n('wind2') && !this.wind2) { this.wind2 = true; this.time = 20; this.events.push({ t: 'time', v: 20, why: 'נשמה שנייה' }); return true; } this.time = 0; this.over = true; return false; }
     return true;
   }
-  freeze(s: number) { this.frozen = Math.max(this.frozen, s); this.events.push({ t: 'freeze', v: s }); }
+  freeze(s: number, why = '') { this.frozen = Math.max(this.frozen, s); this.events.push({ t: 'freeze', v: s, why }); }
   /** After a gesture. */
   moved(before: State, ms: Move[], after: State) {
     this.started = true; const now = this.boardTime; const last = this.quick[this.quick.length - 1];
     if (last !== undefined && now - last > 0.8) this.quick.length = 0; const fresh = after.t > this.far; this.far = Math.max(this.far, after.t); if (fresh) this.quick.push(now); // moves replayed after an undo earn nothing
     if (fresh && ms.length >= 2 && this.n('push') && this.paid.push < PAID.push) { this.paid.push++; this.add(this.n('push'), 'רכבת'); }
-    for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (fresh && p?.ice && this.n('skates') && this.paid.glide < PAID.glide) { this.paid.glide++; this.freeze(1.5); } }
+    for (const m of ms) { const p = this.lv.pieces[before.c[m.cell] & ID]; if (fresh && p?.ice && this.n('skates') && this.paid.glide < PAID.glide) { this.paid.glide++; this.freeze(1.5, 'skates'); } }
     const { w, h } = this.lv;
     for (let c = 0; c < this.board.n; c++) {
       const v = after.c[c]; if (v >= WALL) continue; const id = v & ID, p = this.lv.pieces[id];
@@ -117,7 +119,7 @@ export class Run {
         this.homes.add(id); this.tiles++; this.recent.push(now);
         if (this.n('homesec')) this.add(0.7 * this.n('homesec'), 'הביתה', c);
         const x = c % w, y = Math.floor(c / w); if (this.n('corner') && (x === 0 || x === w - 1) && (y === 0 || y === h - 1)) this.add(1.5 * this.n('corner'), 'פינה', c);
-        this.recent = this.recent.filter((t) => now - t < 5); if (this.n('combo') && this.recent.length >= 3) { this.recent = []; this.freeze(3); }
+        this.recent = this.recent.filter((t) => now - t < 5); if (this.n('combo') && this.recent.length >= 3) { this.recent = []; this.freeze(3, 'combo'); }
       }
     }
     if (this.n('rowsec')) for (let y = 0; y < h; y++) if (!this.rows.has(y) && this.line(after, this.row(y))) { this.rows.add(y); this.add(2 * this.n('rowsec'), 'שורה', y * w); }
@@ -131,17 +133,18 @@ export class Run {
   }
   useTool(id: string): boolean { if (!this.toolsLeft[id]) return false; this.toolsLeft[id]--; this.touched = true; if (id === 'swap' || id === 'lift') { this.far = 0; this.marks = []; } if (this.n('toolbell')) this.add(3, 'כלי'); if (id === 'freeze') this.freeze(Math.max(0, this.frozen) + 5); return true; }
   /** Board solved in `moves`. */
-  solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean } {
+  solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean; by: string[] } {
     const opt = this.lv.opt || moves; const clean = !this.lv.opt || moves <= this.cleanMax; const fast = this.boardTime < this.par;
     // the later the board, the less of its own time it pays back
     const pay = PAY(this.round, this.time); const eff = Math.max(0.7, Math.min(1, (opt + 2) / moves));
     let gain = this.par * pay * eff;
+    const by = [clean && 'clean', clean && 'chain', fast && 'sprint', this.time > 8 && 'interest', !clean && this.streak > 1 && 'keeper', 'gamble'].filter((u): u is string => !!u && this.n(u) > 0); // the upgrades that paid here
     if (clean) { this.streak++; this.clean++; gain += 5 * this.n('clean'); if (this.n('chain')) gain += Math.min(6, this.streak); } else this.streak = this.n('keeper') ? Math.max(0, this.streak - 1) : 0;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     if (fast) gain += 4 * this.n('sprint'); gain += this.time * 0.12 * this.n('interest');
     const points = Math.round((opt * 10 + (clean ? 50 : 0) + Math.max(0, Math.round((this.par - this.boardTime) * 4))) * this.multiplier);
     this.score += points; this.add(gain, 'לוח'); this.round++;
-    return { gain, points, clean, fast };
+    return { gain, points, clean, fast, by };
   }
   get wantsPick() { return this.round > 0 && this.round % 3 === 0 && this.picks < this.round / 3; }
   offer(): Upgrade[] {
