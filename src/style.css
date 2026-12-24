@@ -230,3 +230,9 @@ textarea{width:100%;height:120px;border-radius:12px;border:0;background:rgba(0,0
 @media (min-aspect-ratio:6/5){.note{inset:55% 6% 6% 6%;text-align:center;font-size:clamp(14px,9.4cqh,42px)}.note em{justify-content:center}}
 .chip.up.new{animation:newup 1.5s .35s cubic-bezier(.2,.9,.3,1.2) both}@keyframes newup{0%{scale:.2;opacity:0}30%{scale:1.9;opacity:1;box-shadow:0 0 22px var(--acc)}65%{scale:1.9}100%{scale:1}}
 @media (max-aspect-ratio:1199/1000){body:has(.ptitle) #toast{inset:auto 0 calc(var(--sb) + 18px) 0}}
+
+.clock.low{overflow:visible}.clock.low .t{font-size:40px;line-height:46px;width:1.9em;inset:-9px auto auto 50%;border-radius:23px;background:#3a0f05;color:#ffd9c4;box-shadow:0 0 0 2px #ff6a3c,0 4px 18px rgba(255,80,20,.55)}
+@media (min-width:1600px) and (min-aspect-ratio:6/5){.clock{height:66px;border-radius:33px}.clock i{border-radius:29px;inset:4px}.clock .t{font-size:54px;line-height:58px;inset:4px auto 4px 50%;width:2.3em;border-radius:29px}.clock.low .t{font-size:72px;line-height:84px;border-radius:42px;inset:-9px auto auto 50%}.runtop{width:400px}.runtop .rd{font-size:46px}.runtop .rd small{font-size:35px}}
+.veil:has(.fin){background:radial-gradient(ellipse at 50% 45%,rgba(9,6,4,.8),rgba(5,3,2,.9))}
+@media (min-width:1600px) and (min-aspect-ratio:6/5){.fin{width:860px;gap:22px}.fin .score{font-size:190px}.fin .best{font-size:46px}.fin .facts{font-size:28px;gap:56px}.fin .facts b{font-size:58px}.fin .near{font-size:32px}.fin .btn.main{min-height:130px;font-size:64px}.fin .btn.flat{font-size:32px}}
+body:has(.sheet) .tip{display:none}

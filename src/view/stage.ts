@@ -8,13 +8,14 @@ import { slabGeometry } from './geo';
 export type Quality = 'low' | 'mid' | 'high';
 export interface Insets { l: number; r: number; t: number; b: number }
 
+const FILL = 0.35;
 export class Stage {
   readonly r: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly cam = new THREE.PerspectiveCamera(24, 1, 1, 80);
   readonly baker: Baker;
   readonly key = new THREE.DirectionalLight(0xffffff, 3);
-  readonly fill = new THREE.DirectionalLight(0xffffff, 0.35);
+  readonly fill = new THREE.DirectionalLight(0xffffff, FILL);
   private pmrem: THREE.PMREMGenerator;
   private envs = new Map<string, THREE.Texture>();
   private dirty = 3;
@@ -111,12 +112,17 @@ export class Stage {
     this.cam.setViewOffset(W, H, cx - tx + this.kick.x, cy - ty + this.kick.y, W, H);
     this.cam.updateMatrixWorld();
   }
+  private base: Theme | null = null;
+  /** `heat` turns the lamp to ember as time runs out, `dark` puts it out. */
+  mood(heat: number, dark: number) {
+    const t = this.base; if (!t) return; this.key.color.set(t.key).lerp(new THREE.Color(0xff5a24), heat * 0.62); this.key.intensity = t.keyPow * (1 - heat * 0.12) * (1 - dark * 0.86); this.fill.intensity = FILL * (1 - dark * 0.9); this.scene.environmentIntensity = t.envPow * (1 - heat * 0.35) * (1 - dark * 0.8); this.invalidate();
+  }
   setTheme(t: Theme) {
     let e = this.envs.get(t.id);
     if (!e) { e = this.makeEnv(t); this.envs.set(t.id, e); }
     this.scene.environment = e; this.scene.environmentIntensity = t.envPow;
     this.scene.background = new THREE.Color(t.bg);
-    this.key.color.set(t.key); this.key.intensity = t.keyPow; this.fill.color.set(t.sky);
+    this.base = t; this.mood(0, 0); this.fill.color.set(t.sky);
     this.invalidate(true);
   }
   /** Paints a theme's surfaces ahead of time, one per idle moment, so the board that uses it opens without a hitch. */

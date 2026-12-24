@@ -44,10 +44,14 @@ export function runBoard(seed: number, round: number, ups: string[]): { lv: Leve
   return { lv, mods };
 }
 
+/** Seconds on the clock when a run opens. */
+const START = 80;
+/** The share of its own time a board pays back. Later boards pay less, and so does a full clock: a strong player never coasts, and a clock that runs low can still be saved. */
+const PAY = (round: number, left: number) => Math.max(0.12, 1.6 - round * 0.068) * (1.6 - 1.35 * Math.min(1, Math.max(0, (left - 15) / 65)));
 /** Payments per board. */
 const PAID = { push: 5, glide: 6 };
 export class Run {
-  seed: number; round = 0; time = 90; score = 0; ups: string[] = []; streak = 0; bestStreak = 0; wind2 = false; tiles = 0; clean = 0; elapsed = 0; picks = 0;
+  seed: number; round = 0; time = START; score = 0; ups: string[] = []; streak = 0; bestStreak = 0; wind2 = false; tiles = 0; clean = 0; elapsed = 0; picks = 0;
   pending: string[] | null = null;
   frozen = 0; over = false; lv!: Level; board!: Board; mods: Mod[] = [];
   toolsLeft: Record<string, number> = {};
@@ -83,7 +87,7 @@ export class Run {
   private add(v: number, why: string, cell?: number) {
     if (v <= 0) return; const room = this.cap - this.time; const got = Math.min(room, v); this.time += got;
     if (v > got && this.n('overflow')) this.score += Math.round((v - got) * 25);
-    this.events.push({ t: 'time', v, why, cell });
+    this.events.push({ t: 'time', v: got, why, cell }); // what the clock really took, not what was offered
   }
   /** Seconds passed. Returns false when the run is over. */
   tick(dt: number): boolean {
@@ -130,7 +134,7 @@ export class Run {
   solved(moves: number): { gain: number; points: number; clean: boolean; fast: boolean } {
     const opt = this.lv.opt || moves; const clean = !this.lv.opt || moves <= this.cleanMax; const fast = this.boardTime < this.par;
     // the later the board, the less of its own time it pays back
-    const pay = Math.max(0.12, 1.6 - this.round * 0.068); const eff = Math.max(0.55, Math.min(1, (opt + 2) / moves));
+    const pay = PAY(this.round, this.time); const eff = Math.max(0.7, Math.min(1, (opt + 2) / moves));
     let gain = this.par * pay * eff;
     if (clean) { this.streak++; this.clean++; gain += 5 * this.n('clean'); if (this.n('chain')) gain += Math.min(6, this.streak); } else this.streak = this.n('keeper') ? Math.max(0, this.streak - 1) : 0;
     this.bestStreak = Math.max(this.bestStreak, this.streak);

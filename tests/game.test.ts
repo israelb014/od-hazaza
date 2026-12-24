@@ -28,7 +28,7 @@ describe('one more', () => {
     for (const u of UPGRADES) for (const r of [3, 8, 13]) if (boardKey(5, r, [u.id]) === boardKey(5, r, [])) expect(runBoard(5, r, [u.id]).lv.start, u.id).toEqual(runBoard(5, r, []).lv.start);
   }, 60000);
   it('opens a run with the clock at rest, but not for ever', () => {
-    const r = new Run(7); r.begin(runBoard(7, 0, [])); for (let i = 0; i < 10; i++) r.tick(1); expect(r.time).toBe(90); for (let i = 0; i < 20; i++) r.tick(1); expect(r.time).toBeLessThan(90);
+    const r = new Run(7); r.begin(runBoard(7, 0, [])); for (let i = 0; i < 10; i++) r.tick(1); expect(r.time).toBe(80); for (let i = 0; i < 20; i++) r.tick(1); expect(r.time).toBeLessThan(80);
   });
   it('has at least 30 upgrades and a run survives save and restore', () => {
     expect(UPGRADES.length).toBe(40); expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(UPGRADES.length);

@@ -92,7 +92,7 @@ export class BoardView {
     const frame = new THREE.Mesh(g, fm); frame.position.y = -0.16; frame.castShadow = frame.receiveShadow = true; this.root.add(frame); this.disposables.push(g, fm);
     const lm = surfaceMaterial({ maps: this.maps('brass', 5), scale: 5, metal: 1, tint: new THREE.Color(t.trim).lerp(new THREE.Color(0xffffff), 0.45), rough: 0.9 });
     const lg = frameGeometry(lv.w + 0.06 + 0.27, lv.h + 0.06 + 0.27, 0.035, 0.03, 0.2, 0.235, 0.008);
-    const line = new THREE.Mesh(lg, lm); line.position.y = FRAME_H - 0.022; line.receiveShadow = true; this.root.add(line); this.disposables.push(lg, lm);
+    this.trim = lm; const line = new THREE.Mesh(lg, lm); line.position.y = FRAME_H - 0.022; line.receiveShadow = true; this.root.add(line); this.disposables.push(lg, lm);
     this.buildGates(lm); this.buildTracks(lm);
     for (let c = 0; c < this.board.n; c++) if (lv.start[c] === WALL) this.buildWall(c, fm);
     const s0 = this.board.initial();
@@ -596,6 +596,9 @@ export class BoardView {
   }
   /** Slide the whole tray in from the side, or out and away. */
   private put(x: number) { this.root.position.x = x; this.floorMat.u.uPos.value = x; (this.table.material as SurfMat).u.uPos.value = x; }
+  private trim!: SurfMat;
+  /** The metal line in the frame glows like a coal, 0 to 1. */
+  ember(k: number) { (this.trim.u.uRim.value as THREE.Color).setRGB(3.4 * k, 0.75 * k, 0.12 * k); this.stage.invalidate(); }
   enter() { if (this.stage.reduced) return; this.slideX = 9; this.slideTo = 0; this.put(9); this.stage.invalidate(true); }
   leave() { this.enabled = false; this.drag = null; this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.slideTo = -11; this.slideDone = () => this.dispose(); this.stage.invalidate(true); }
   // ---------- choosing a tile (tools) ----------
