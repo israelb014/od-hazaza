@@ -20,5 +20,5 @@ export function dailyBoard(day: string): { lv: Level; kind: string } {
 }
 export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Long play time in words. */
-export const fmtLong = (ms: number) => { const m = Math.floor(ms / 60000), h = Math.floor(m / 60), r = m % 60; const M = r === 1 ? 'דקה' : `${r} דקות`; return h ? `${h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`}${r ? ` ו${r === 1 ? 'דקה' : `-${M}`}` : ''}` : M; };
+export const fmtLong = (ms: number) => { const m = Math.floor(ms / 60000), h = Math.floor(m / 60), r = m % 60; if (!m) return 'פחות מדקה'; const M = r === 1 ? 'דקה' : `${r} דקות`; return h ? `${h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`}${r ? ` ו${r === 1 ? 'דקה' : `-${M}`}` : ''}` : M; };
 export const fmtTime = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

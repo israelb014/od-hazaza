@@ -19,7 +19,7 @@ export const worldOpen = (p: Profile, w: number) => w === 0 || worldDone(p, w - 
 
 export interface Unlock { id: string; name: string; how: string; test: (p: Profile) => boolean }
 export const THEME_UNLOCKS: Unlock[] = THEMES.map((t, i) => ({ id: t.id, name: t.name, how: i === 0 ? '' : `10 שלבים בעולם ${WORLDS[i].name}, או ${4 + i * 2} לוחות בריצה אחת`, test: (p) => i === 0 || worldDone(p, i) >= 10 || p.best.round >= 4 + i * 2 }));
-export const SOUND_UNLOCKS: (Unlock & { mat: string })[] = [['auto', 'לפי החומר', 0], ['wood', 'עץ', 0], ['stone', 'אבן', 100], ['ceramic', 'קרמיקה', 250], ['metal', 'פלדה', 500], ['glass', 'זכוכית', 1000], ['bronze', 'פעמון ברונזה', 2000], ['ice', 'קרח', 4000]].map(([id, name, n]) => ({ id: id as string, mat: id as string, name: name as string, how: n ? `${n} מהלכים` : '', test: (p: Profile) => p.st.moves >= (n as number) }));
+export const SOUND_UNLOCKS: (Unlock & { mat: string; goal: number })[] = [['auto', 'לפי החומר', 0], ['wood', 'עץ', 0], ['stone', 'אבן', 100], ['ceramic', 'קרמיקה', 250], ['metal', 'פלדה', 500], ['glass', 'זכוכית', 1000], ['bronze', 'פעמון ברונזה', 2000], ['ice', 'קרח', 4000]].map(([id, name, n]) => ({ id: id as string, mat: id as string, name: name as string, goal: n as number, how: n ? `${n.toLocaleString('en')} מהלכים` : '', test: (p: Profile) => p.st.moves >= (n as number) }));
 
 export interface Ach { id: string; name: string; text: string; icon: string; goal: number; at: (p: Profile) => number }
 const A = (id: string, name: string, text: string, icon: string, goal: number, at: (p: Profile) => number): Ach => ({ id, name, text, icon, goal, at });
