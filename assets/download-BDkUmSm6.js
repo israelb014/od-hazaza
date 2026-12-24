@@ -1,0 +1,1 @@
+import"./600-iCrNDi5A.js";fetch("https://api.github.com/repos/israelb014/od-hazaza/releases/tags/v1.0.0").then(e=>e.ok?e.json():null).then(e=>{for(const t of e?.assets||[])for(const o of document.querySelectorAll("[data-f]"))o.href.endsWith("/"+t.name)&&(o.querySelector("i").textContent=`${Math.round(t.size/1e6)} MB`)}).catch(()=>{});
