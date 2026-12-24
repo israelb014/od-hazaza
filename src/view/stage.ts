@@ -203,3 +203,6 @@ export class Stage {
     return { x: (this.v.x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - this.v.y * 0.5) * window.innerHeight };
   }
 }
+
+/** Where a tray is while it slides in or out: from the side on a tall screen, from top to bottom on a wide one, where the sides hold the clock and the keys. */
+export const slideAt = (s: number): [number, number] => (innerWidth / innerHeight >= 1.2 ? [0, -0.75 * s] : [s, 0]);

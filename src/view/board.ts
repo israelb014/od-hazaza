@@ -1,7 +1,7 @@
 // The physical board: tray, tiles, dragging, momentum, contact and all tile reactions.
 import * as THREE from 'three';
 import { Board, EMPTY, WALL, ID, FACE, FLAG, State, Move, DX, DY, opp, Level, pushRun } from '../core/engine';
-import { Stage } from './stage';
+import { Stage, slideAt } from './stage';
 import { slabGeometry, frameGeometry } from './geo';
 import { surfaceMaterial, SurfMat } from './material';
 import { Atlas, pieceFace, FACE_FONT, snowIcon } from './atlas';
@@ -274,12 +274,15 @@ export class BoardView {
       this.activeBlank = m.cell;
       t.hx = t.hz = t.hox = t.hoz = 0;
     }
-    this.clearHint();
+    this.clearHint(); this.turnT = -1;
     this.commit(after, by);
   }
   /** The lesson of the fuse: it burns down to nothing once and winds back, before the first move. */
   private burnt = 0; private burnT = -1;
   showFuse() { this.burnT = 0; this.stage.invalidate(); }
+  /** The lesson of two-sided tiles: each turns over once and back, before the first move. */
+  private turnT = -1;
+  showTurn() { this.turnT = 0; this.stage.invalidate(); }
   /** Adopt a state: per-tile bytes, fuses, rails. */
   private commit(s: State, by?: Tile) {
     this.burnT = -1; this.burnt = 0;
@@ -552,6 +555,7 @@ export class BoardView {
       for (let i = 0; i < p.count; i++) { V[i * 3 + 1] -= 4.2 * dt; p.setXYZ(i, p.getX(i) + V[i * 3] * dt, p.getY(i) + V[i * 3 + 1] * dt, p.getZ(i) + V[i * 3 + 2] * dt); }
       p.needsUpdate = true; (this.dust.material as THREE.PointsMaterial).opacity = Math.max(0, this.dustLife); if (this.dustLife <= 0) this.dust.visible = false;
     }
+    if (this.turnT >= 0) { live = move = true; this.turnT += dt; if (this.turnT > 2) this.turnT = -1; }
     if (this.burnT >= 0) {
       live = true; const a = this.burnT, b = this.burnT += dt, n = Math.max(...this.lv.pieces.map((p) => p.fuse || 0)); this.burnt = b < 0.3 ? 0 : b < 1.5 ? n * (b - 0.3) / 1.2 : b < 2.1 ? n : b < 2.5 ? n * (2.5 - b) / 0.4 : 0;
       if (a < 1.5 && b >= 1.5) for (const t of this.tiles) if (t.fuse) { t.shake = reduced ? 0 : 1.2; t.glow = 1.6; } if (b >= 2.5) this.burnT = -1; this.refresh(false);
@@ -577,7 +581,7 @@ export class BoardView {
       // turning over
       if (p.flip) {
         let k = 0, dir = t.dir; const w = t.q[0];
-        if (t.held) k = Math.min(1, Math.hypot(t.hx, t.hz)); else if (w?.flip) k = clamp01(Math.hypot(t.x - w.sx, t.z - w.sz) / Math.max(0.001, Math.min(1, Math.hypot(w.x - w.sx, w.z - w.sz))));
+        if (t.held) k = Math.min(1, Math.hypot(t.hx, t.hz)); else if (w?.flip) k = clamp01(Math.hypot(t.x - w.sx, t.z - w.sz) / Math.max(0.001, Math.min(1, Math.hypot(w.x - w.sx, w.z - w.sz)))); else if (this.turnT >= 0 && !w) { const a = clamp01((this.turnT - 0.25) / 0.5) - clamp01((this.turnT - 1.4) / 0.5); k = a * a * (3 - 2 * a); dir = 0; }
         if (k > 0) { if (w) dir = Math.abs(w.x - w.sx) > Math.abs(w.z - w.sz) ? (w.x > w.sx ? 0 : 2) : w.z > w.sz ? 1 : 3; rot = k * Math.PI; ax = dir; t.mat.u.uMir.value.set(dir === 0 || dir === 2 ? 1 : 0, dir === 1 || dir === 3 ? 1 : 0); }
       }
       const lift = rot ? Math.sin(rot) * 0.40 : 0;
@@ -628,7 +632,7 @@ export class BoardView {
     }
   }
   /** Slide the whole tray in from the side, or out and away. */
-  private put(x: number) { this.root.position.x = x; if (this.lv.gates?.length) for (const t of this.tiles) { t.mat.u.uPos.value = x; if (t.twinMat) t.twinMat.u.uPos.value = x; } this.floorMat.u.uPos.value = x; (this.table.material as SurfMat).u.uPos.value = x; }
+  private put(s: number) { const [x, z] = slideAt(s); this.root.position.x = x; this.root.position.z = z; if (this.lv.gates?.length) for (const t of this.tiles) { t.mat.u.uPos.value.set(x, z); t.twinMat?.u.uPos.value.set(x, z); } this.floorMat.u.uPos.value.set(x, z); (this.table.material as SurfMat).u.uPos.value.set(x, z); }
   private trim!: SurfMat;
   /** The metal line in the frame glows like a coal, 0 to 1. */
   ember(k: number) { (this.trim.u.uRim.value as THREE.Color).setRGB(3.4 * k, 0.75 * k, 0.12 * k); this.stage.invalidate(); }

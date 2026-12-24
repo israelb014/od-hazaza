@@ -277,3 +277,11 @@ body:has(.sheet) .hud.b,body:has(.sheet) .hud.a>.key{visibility:hidden}
 .hud.a .peek{margin-bottom:22px}.peek .i{inset:auto auto -25px 50%;translate:-50% 0;width:24px;height:24px;padding:3px;background:none;box-shadow:none;color:var(--dim)}
 @media (min-aspect-ratio:6/5){.sheet{overflow:auto;scrollbar-width:none;justify-content:safe center}.tip{max-width:52vw;margin-inline:auto;flex-wrap:wrap;justify-content:center;row-gap:2px}}
 @media (min-aspect-ratio:6/5) and (max-height:480px){.sheet:has(.opened) .strip{display:none}}
+.foot:has(.btn){display:flex;justify-content:center}.foot .btn{width:auto;max-width:100%;color:var(--ink);background:#0d0805d0;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 60%,transparent),0 6px 16px #0008}.foot .btn .i{color:var(--acc)}
+@media (min-aspect-ratio:6/5){.foot:has(.btn){inset:auto calc(var(--sr) + 1.5vw) calc(var(--sb) + 5vh) auto;width:34vw}.foot .btn{padding-inline:18px}}
+@media (min-aspect-ratio:6/5) and (max-height:480px){.foot .btn{font-size:15px;min-height:48px}}
+body:has(.fin) #gl{filter:blur(9px)}.fin{padding-inline:8px;box-sizing:border-box}
+.race{position:absolute;inset:auto 0 calc(var(--sb) + 128px) 0;margin:auto;width:min(330px,calc(100% - 48px));display:grid;gap:9px}.race div{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:center;font:700 17px/1 var(--sans);color:var(--dim)}.race .me{color:var(--ink)}.race i{display:block;height:12px;border-radius:6px;background:#0009;box-shadow:inset 0 0 0 1px #ffffff26;overflow:hidden}.race u{display:block;height:100%;width:0;border-radius:6px;background:#a89880;transition:width .18s ease-out}.race .me u{background:var(--acc)}.race.end .gh2{color:var(--acc);animation:gone .5s ease-out 2}@keyframes gone{50%{transform:scale(1.06)}}
+@media (min-aspect-ratio:6/5){.race{position:static;width:14vw;margin:12px auto 0}.race div{text-align:start;grid-template-columns:1fr;gap:6px;font-size:max(14px,1.1vw)}}
+@media (min-width:1600px) and (min-aspect-ratio:6/5){.tip{top:calc(var(--st) + 5vh)}}
+@media (min-aspect-ratio:6/5) and (max-height:480px){.gh>canvas{display:none}.race{margin-top:4px;width:17vw}.race div{gap:4px}.race i{height:9px}}

@@ -96,7 +96,7 @@ export class Run {
     if (!this.started && this.n('think') && this.boardTime < 6 * this.n('think')) return true;
     if (this.frozen > 0) { this.frozen -= dt; if (this.frozen > 0) return true; }
     const now = this.boardTime; while (this.quick.length && now - this.quick[this.quick.length - 1] > 0.8) this.quick.length = 0;
-    let rate = 0.88 ** this.n('slow') * (1 + Math.max(0, this.round - 7) * 0.06); // the clock itself speeds up late in a run
+    let rate = 0.88 ** this.n('slow') * (1 + Math.max(0, this.round - 7) * 0.06 + Math.max(0, this.round - 26) ** 2 * 0.012); // the clock itself speeds up late in a run
     if (this.tempoOn) rate *= 0.5; if (this.n('last10') && this.time < 10) rate *= 0.5;
     this.time -= dt * rate; this.spent += dt * rate;
     if (this.time <= 0) { if (this.n('wind2') && !this.wind2) { this.wind2 = true; this.time = 20; this.events.push({ t: 'time', v: 20, why: 'נשמה שנייה' }); return true; } this.time = 0; this.over = true; return false; }

@@ -7,7 +7,7 @@ import { hashStr, mulberry32, pick } from '../core/rng';
 export function classicBoard(w: number, h: number, seed: number): Level {
   const r = mulberry32(seed); for (;;) { const lv = scramble(orderedLevel(w, h, [w * h - 1]), 60 + w * h * 22 + Math.floor(r() * 2), r); if (lv) return lv; }
 }
-export const DAILY_NAMES: Record<string, string> = { plain: 'קלאסי', ice: 'קרח', flip: 'דו צדדי', lock: 'מנעולים', fuse: 'פתיל', gate: 'שערים', rail: 'מסילה', mix: 'ערבוב' };
+export const DAILY_NAMES: Record<string, string> = { plain: 'קלאסי', ice: 'קרח', flip: 'דו צדדי', lock: 'מנעולים', fuse: 'פתיל', gate: 'שערים', rail: 'מסילות', mix: 'ערבוב' };
 export function dailyKind(day: string): string { return pick(mulberry32(hashStr('kind' + day)), ['plain', 'ice', 'flip', 'lock', 'fuse', 'gate', 'rail', 'mix']); }
 /** Same date → same board on every device. Only node limits are used, never the clock. */
 export function dailyBoard(day: string): { lv: Level; kind: string } {

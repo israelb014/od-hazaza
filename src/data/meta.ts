@@ -6,7 +6,7 @@ export const WORLDS = [
   { name: 'קרח', theme: 'ice', icon: 'snow', rule: 'אריח קפוא מחליק עד שנתקע' },
   { name: 'מסילות', theme: 'rails', icon: 'path', rule: 'מחברים מסילה מהכדור אל הטבעת' },
   { name: 'מנעולים', theme: 'locks', icon: 'key', rule: 'מפתח שנוגע במנעול פותח אותו' },
-  { name: 'דו צדדי', theme: 'marble', icon: 'swap', rule: 'כל הזזה הופכת את האריח' },
+  { name: 'דו צדדי', theme: 'marble', icon: 'swap', rule: 'כל הזזה הופכת את האריח. בסוף הצד הבהיר למעלה' },
   { name: 'פתיל', theme: 'fuse', icon: 'flame', rule: 'מביאים את האריח למקומו לפני שהפתיל נגמר' },
   { name: 'שערים', theme: 'gates', icon: 'gate', rule: 'יוצאים מצד אחד ונכנסים מהשני' },
 ];

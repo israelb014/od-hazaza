@@ -1,6 +1,6 @@
 // Menus are trays too: big inlaid tiles you press. DOM buttons sit exactly on top of them for focus, remotes and screen readers.
 import * as THREE from 'three';
-import { Stage } from './stage';
+import { Stage, slideAt } from './stage';
 import { Theme } from '../data/themes';
 import { Atlas, FACE_FONT } from './atlas';
 import { surfaceMaterial, SurfMat } from './material';
@@ -89,11 +89,12 @@ export class TrayMenu {
     this.place(); if (live) this.stage.invalidate(true); return live;
   };
   private place() {
-    for (const i of this.items) { const { x, y, w, h } = i.d; const X = x - this.cols / 2 + this.x, Z = y - this.rows / 2; const a = this.stage.toScreen(X, TH, Z), b = this.stage.toScreen(X + w, TH, Z + h); const c = this.stage.toScreen(X, TH, Z + h), e = this.stage.toScreen(X + w, TH, Z); const l = Math.min(a.x, c.x), r = Math.max(b.x, e.x);
+    const px = this.root.position.x, pz = this.root.position.z;
+    for (const i of this.items) { const { x, y, w, h } = i.d; const X = x - this.cols / 2 + px, Z = y - this.rows / 2 + pz; const a = this.stage.toScreen(X, TH, Z), b = this.stage.toScreen(X + w, TH, Z + h); const c = this.stage.toScreen(X, TH, Z + h), e = this.stage.toScreen(X + w, TH, Z); const l = Math.min(a.x, c.x), r = Math.max(b.x, e.x);
       const st = `${l.toFixed(1)}px,${a.y.toFixed(1)}px,${(r - l).toFixed(1)}px,${(b.y - a.y).toFixed(1)}px`; if (i.btn.dataset.p !== st) { i.btn.dataset.p = st; Object.assign(i.btn.style, { left: l + 'px', top: a.y + 'px', width: r - l + 'px', height: b.y - a.y + 'px' }); } }
   }
   private out = 0;
-  private put(x: number) { this.x = x; this.root.position.x = x; this.table.position.x = -x; this.tb.u.uPos.value = this.fl.u.uPos.value = x; }
+  private put(s: number) { this.x = s; const [x, z] = slideAt(s); this.root.position.x = x; this.root.position.z = z; this.table.position.x = -x; this.table.position.z = -z; this.tb.u.uPos.value.set(x, z); this.fl.u.uPos.value.set(x, z); }
   /** Puts the buttons where the tiles are, now and not on the next frame. */
   settle() { this.place(); }
   /** Only the table: a real background for the pages. */
