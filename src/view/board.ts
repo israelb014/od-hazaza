@@ -10,7 +10,7 @@ import type { Theme } from '../data/themes';
 export const TILE = 0.955, TH = 0.3, FRAME = 0.42, FRAME_H = 0.36;
 const CELL_PX = 340;
 
-interface Way { x: number; z: number; ox: number; oz: number; sx: number; sz: number; ice: boolean; flip: boolean; v: number; snd: number }
+interface Way { x: number; z: number; ox: number; oz: number; sx: number; sz: number; ice: boolean; flip: boolean; v: number; snd: number; /** Place in the order of all moves, and the gesture it came from. */ n: number; g: number }
 interface Tile {
   id: number; v: number; cell: number;
   mesh: THREE.Mesh; mat: SurfMat; twin?: THREE.Mesh; twinMat?: SurfMat;
@@ -259,9 +259,10 @@ export class BoardView {
 
   // ---------- state ----------
   tileAt(cell: number) { return this.tiles.find((t) => t.cell === cell); }
+  private gest = 0;
   /** Shows moves that were already applied by the game. `after` is the resulting state. */
   play(moves: Move[], after: State, snd = 1) {
-    let by: Tile | undefined;
+    let by: Tile | undefined; this.gest++;
     for (const m of moves) {
       const t = this.tileAt(m.cell); if (!t) continue;
       const p = this.lv.pieces[t.id];
@@ -269,8 +270,8 @@ export class BoardView {
       const last = t.q[t.q.length - 1];
       const bx = last ? last.x + last.ox : this.cx(m.cell), bz = last ? last.z + last.oz : this.cz(m.cell);
       const x = bx + DX[m.dir] * m.dist, z = bz + DY[m.dir] * m.dist;
-      t.q.push({ x, z, ox: this.cx(to) - x, oz: this.cz(to) - z, sx: bx, sz: bz, ice: !!p.ice, flip: !!p.flip, v: 0, snd });
-      t.cell = to; t.seq = ++this.seq; t.dir = m.dir; t.held = false; by = t;
+      t.q.push({ x, z, ox: this.cx(to) - x, oz: this.cz(to) - z, sx: bx, sz: bz, ice: !!p.ice, flip: !!p.flip, v: 0, snd, n: ++this.seq, g: this.gest });
+      t.cell = to; t.seq = this.seq; t.dir = m.dir; t.held = false; by = t;
       this.activeBlank = m.cell;
       t.hx = t.hz = t.hox = t.hoz = 0;
     }
@@ -293,8 +294,7 @@ export class BoardView {
   }
   /** Jump to any state (undo, restart, resume). Tiles travel there directly. */
   setState(s: State, snap = false) {
-    this.turnT = -1;
-    const free = new Map<string, Tile[]>();
+    this.turnT = -1; this.seq++; this.gest++;
     const by = new Map(this.tiles.map((t) => [t.id, t]));
     this.drag = null; this.clearLast(); for (const b of this.balls) { b.mesh.position.copy(b.home); b.t = -1; }
     for (let c = 0; c < this.board.n; c++) if (s.c[c] < WALL) {
@@ -304,12 +304,12 @@ export class BoardView {
       if (snap) { t.q.length = 0; t.x = this.cx(c); t.z = this.cz(c); t.vx = t.vz = 0; if (up !== t.faceUp) { t.faceUp = up; this.swapFaces(t); } }
       else if (moved) {
         if (t.q.some((w) => w.flip)) { const n = t.q.filter((w) => w.flip).length; if (n % 2) { t.faceUp = !t.faceUp; this.swapFaces(t); } }
-        t.q = [{ x: this.cx(c), z: this.cz(c), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: up !== t.faceUp, v: 0, snd: 0.35 }]; t.seq = ++this.seq;
+        t.q = [{ x: this.cx(c), z: this.cz(c), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: up !== t.faceUp, v: 0, snd: 0.35, n: t.q[0]?.n ?? this.seq, g: this.gest }]; t.seq = this.seq; // one place in the order for all of them: they pass together
       }
       // same cell, other face: a loop of moves can bring a tile home turned over
       else if ((t.q.filter((w) => w.flip).length % 2 ? !t.faceUp : t.faceUp) !== up) { t.faceUp = !t.faceUp; this.swapFaces(t); }
     }
-    void free; this.clearHint();
+    this.clearHint();
     this.activeBlank = s.c[this.activeBlank] === EMPTY ? this.activeBlank : s.c.lastIndexOf(EMPTY);
     this.commit(s);
   }
@@ -370,7 +370,7 @@ export class BoardView {
     }
     this.applyDrag();
   }
-  private releaseHeld() { for (const t of this.tiles) if (t.held) { const d0 = Math.hypot(t.hx, t.hz); if (d0 > 0.03 && (t.hox || t.hoz || this.lv.pieces[t.id].flip)) t.back = { d0, k: Math.min(1, d0), dir: t.dir, ox: t.hox, oz: t.hoz }; t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: false, v: 0, snd: 0 }); } }
+  private releaseHeld() { for (const t of this.tiles) if (t.held) { const d0 = Math.hypot(t.hx, t.hz); if (d0 > 0.03 && (t.hox || t.hoz || this.lv.pieces[t.id].flip)) t.back = { d0, k: Math.min(1, d0), dir: t.dir, ox: t.hox, oz: t.hoz }; t.x += t.hx; t.z += t.hz; t.held = false; t.hx = t.hz = 0; t.hox = t.hoz = 0; if (!t.q.length) t.q.push({ x: this.cx(t.cell), z: this.cz(t.cell), ox: 0, oz: 0, sx: t.x, sz: t.z, ice: false, flip: false, v: 0, snd: 0, n: ++this.seq, g: this.gest }); } }
   /** Taken by the finger before its slide was over: whatever that slide still had to do happens now. */
   private settle(t: Tile) {
     const q = t.q.splice(0); if (q.filter((w) => w.flip).length % 2) { t.faceUp = !t.faceUp; this.swapFaces(t); } const real = q.filter((w) => w.snd); if (!real.length) return;
@@ -531,7 +531,7 @@ export class BoardView {
   private tick = (dt: number, now: number): boolean => {
     let live = false, slide = 0, move = false;
     const reduced = this.stage.reduced;
-    const order = this.tiles.filter((t) => t.q.length).sort((a, b) => a.seq - b.seq);
+    const order = this.tiles.filter((t) => t.q.length).sort((a, b) => a.q[0].n - b.q[0].n);
     for (const t of order) {
       live = move = true;
       const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps;
@@ -605,16 +605,20 @@ export class BoardView {
   };
   private step(t: Tile, h: number) {
     const w = t.q[0]; const horiz = Math.abs(w.x - t.x) > Math.abs(w.z - t.z) ? true : Math.abs(w.x - w.sx) > Math.abs(w.z - w.sz);
-    const more = t.q.length > 1; const om = (w.ice ? 26 : 38) * (1 + 0.5 * (t.q.length - 1)), ze = 0.92;
+    const more = t.q.length > 1; const om = (w.ice ? 26 : 38) * (1 + 0.5 * Math.min(6, this.gest - w.g)), ze = 0.92;
     const px = t.x, pz = t.z;
     const lim = w.ice ? 13 : 30;
     t.vx += (om * om * (w.x - t.x) - 2 * ze * om * t.vx) * h; t.vz += (om * om * (w.z - t.z) - 2 * ze * om * t.vz) * h;
     t.vx = clamp(t.vx, lim); t.vz = clamp(t.vz, lim);
     let nx = t.x + t.vx * h, nz = t.z + t.vz * h;
-    // tiles never pass through one another: a later tile waits for an earlier one to clear out
-    for (const o of this.tiles) if (o !== t && o.q.length && o.seq < t.seq && !w.ox && !w.oz) {
-      const ddx = nx - o.x, ddz = nz - o.z;
-      if (Math.abs(ddx) < TILE && Math.abs(ddz) < TILE && !(Math.abs(px - o.x) < TILE - 0.02 && Math.abs(pz - o.z) < TILE - 0.02)) { if (horiz) { nx = o.x + Math.sign(ddx || -1) * TILE; t.vx = o.vx; } else { nz = o.z + Math.sign(ddz || -1) * TILE; t.vz = o.vz; } }
+    // moves happen in the order they were made: a later one waits until the earlier ones have left, or are through, its way
+    if (!w.ox && !w.oz) for (const o of this.tiles) if (o !== t && o.q.length && o.q[0].n < w.n) {
+      for (let k = -1; k < o.q.length && (k < 0 || o.q[k].n < w.n); k++) {
+        const ox = k < 0 ? o.x : o.q[k].x + o.q[k].ox, oz = k < 0 ? o.z : o.q[k].z + o.q[k].oz, ddx = nx - ox, ddz = nz - oz;
+        if (Math.abs(ddx) >= TILE || Math.abs(ddz) >= TILE) continue;
+        if (horiz) { if (Math.abs(ddx) >= Math.abs(px - ox)) continue; const e = ox + (Math.sign(px - ox) || -1) * TILE; nx = Math.abs(px - ox) < TILE ? px : e; t.vx = k < 0 && nx === e ? o.vx : 0; }
+        else { if (Math.abs(ddz) >= Math.abs(pz - oz)) continue; const e = oz + (Math.sign(pz - oz) || -1) * TILE; nz = Math.abs(pz - oz) < TILE ? pz : e; t.vz = k < 0 && nz === e ? o.vz : 0; }
+      }
     }
     t.x = nx; t.z = nz;
     const sp = Math.hypot(t.vx, t.vz); w.v = Math.max(w.v, sp);
