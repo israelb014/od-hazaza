@@ -1,6 +1,6 @@
 // A board on screen, in any mode: input → rules → view, sound, touch, clock, hints and saving.
 import { Session, starsFor, starLimits, SessionSave } from '../core/session';
-import { EMPTY, FACE, FLAG, ID, Level, Move, WALL, State } from '../core/engine';
+import { Board, EMPTY, FACE, FLAG, ID, Level, Move, WALL, State } from '../core/engine';
 import { BoardView } from '../view/board';
 import type { Stage } from '../view/stage';
 import type { Theme } from '../data/themes';
@@ -33,7 +33,7 @@ export class Play {
   private land(k: string, pow: number, v: number, cell: number) {
     const p = this.sess.lv.pieces[v & ID]; const pan = this.view.cx(cell) / 3;
     if (k === 'hit') { audio.hit(pow, p.ice ? 'ice' : p.fuse ? 'ember' : p.flip ? 'stone' : p.lock ? 'metal' : undefined, pan); buzz('land', pow); }
-    else if (k === 'flip') audio.whoosh(); else if (k === 'gate') { audio.whoosh(); P.st.gates++; }
+    else if (k === 'unlock') { audio.unlockLock(); buzz('tick'); } else if (k === 'quench') audio.quench(); else if (k === 'flip') audio.whoosh(); else if (k === 'gate') { audio.whoosh(); P.st.gates++; }
     else if (k === 'home') { if (performance.now() < this.quiet) return; const id = v & ID; const now = performance.now(); if (!this.seen.has(id)) { this.seen.add(id); this.streak = now - this.lastHome < 3200 ? this.streak + 1 : 0; this.lastHome = now; this.view.setStreak(this.streak); audio.home(this.streak); buzz('tick'); audio.energy = Math.min(1, this.streak / 6); } }
   }
   move(ms: Move[]) {
@@ -44,7 +44,7 @@ export class Play {
     const lv = this.sess.lv; P.st.moves += did.length; if (did.length > 1) P.st.pushes++;
     for (const m of did) { const p = lv.pieces[before.c[m.cell] & ID]; if (p.ice) P.st.glides++; if (p.flip) P.st.flips++; }
     const after = this.sess.state; const newly = (f: 'lock' | 'fuse') => { let n = 0; for (let c = 0; c < after.c.length; c++) { const v = after.c[c]; if (v < WALL && v & FLAG && lv.pieces[v & ID][f] && !before.c.some((b) => b < WALL && (b & ID) === (v & ID) && b & FLAG)) n++; } return n; };
-    const nl = newly('lock'), nq = newly('fuse'); if (nl) { P.st.locks += nl; setTimeout(() => { audio.unlockLock(); buzz('tick'); }, 90); } if (nq) { P.st.quench += nq; setTimeout(() => audio.quench(), 90); }
+    const nl = newly('lock'), nq = newly('fuse'); P.st.locks += nl; P.st.quench += nq;
     this.view.play(did, after); this.hooks.moved?.(before, did, after);
     if (after.dead) { this.view.enabled = false; P.st.burnt++; setTimeout(() => { this.view.burn(); audio.burn(); buzz('big'); }, 120); this.hooks.burnt(); }
     else if (this.sess.solved) this.finish();
@@ -53,10 +53,11 @@ export class Play {
   }
   /** The real tiles glide to where they belong, and back. The game itself does not change. */
   peeking = 0; private quiet = 0;
-  peek(ms: number, snap = false) {
+  peek(ms: number, snap = false, over = false) {
     if (this.done || this.busy || this.paused || this.peeking) return; const { lv, state } = this.sess, n = this.sess.board.n, c = new Uint8Array(n).fill(EMPTY), rest: number[] = []; for (let i = 0; i < n; i++) if (state.c[i] === WALL) c[i] = WALL;
     for (const v of state.c) if (v < WALL) { const id = v & ID, h = lv.pieces[id].home, face = h ? h.findIndex((x) => x >= 0 && c[x] === EMPTY) : -1; if (h && face >= 0) c[h[face]] = id | (face ? FACE : 0) | (v & FLAG); else rest.push(v); }
-    for (const v of rest) c[c.indexOf(EMPTY)] = v;
+    if (rest.length && lv.sol) { const z = new Session(lv); z.push(Board.unpackMoves(lv.sol)); if (z.solved) c.set(z.state.c); else rest.forEach((v) => (c[c.indexOf(EMPTY)] = v)); } else for (const v of rest) c[c.indexOf(EMPTY)] = v;
+    if (over) for (let i = 0; i < n; i++) if (c[i] < WALL && (lv.pieces[c[i] & ID].fuse || lv.pieces[c[i] & ID].lock)) c[i] |= FLAG;
     this.view.cancelDrag(); this.view.clearHint(); this.view.enabled = false; this.quiet = Infinity; this.view.setState({ c, t: state.t, dead: false }, snap); this.peeking = window.setTimeout(() => this.unpeek(), ms); this.hooks.changed();
   }
   unpeek(back = true) { if (!this.peeking) return; clearTimeout(this.peeking); this.peeking = 0; this.quiet = performance.now() + 700; if (this.done) return; this.view.enabled = !this.sess.state.dead; if (back) this.view.setState(this.sess.state); this.hooks.changed(); }

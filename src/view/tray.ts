@@ -13,6 +13,7 @@ interface It { dim: number; d: TrayItem; mesh: THREE.Mesh; mat: SurfMat; btn: HT
 
 /** Draws one of our 24×24 stroke icons into a canvas. */
 export function strokeIcon(g: CanvasRenderingContext2D, name: string, cx: number, cy: number, size: number, lw = 1.9) {
+  const wh = /^(\d)x(\d)$/.exec(name); if (wh) { const [w, h] = [+wh[1], +wh[2]], c = size / 4.2, x0 = cx - (w * c) / 2, y0 = cy - (h * c) / 2; g.beginPath(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < w - 1 || y < h - 1) g.roundRect(x0 + (x + 0.16) * c, y0 + (y + 0.16) * c, c * 0.68, c * 0.68, c * 0.12); g.fill(); return; } // the board itself, gap and all
   const src = iconInner(name); g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = lw; g.lineCap = g.lineJoin = 'round';
   for (const m of src.matchAll(/<(path|circle|rect)([^>]*)>/g)) { const a = (k: string) => (new RegExp(`\\b${k}="([^"]+)"`).exec(m[2]) || [])[1]; const p = new Path2D(m[1] === 'path' ? a('d') : undefined); if (m[1] === 'circle') p.arc(+a('cx')!, +a('cy')!, +a('r')!, 0, 7); if (m[1] === 'rect') p.roundRect(+a('x')!, +a('y')!, +a('width')!, +a('height')!, +(a('rx') || 0)); g.stroke(p); if (name === 'play') g.fill(p); }
   g.restore();
@@ -71,19 +72,19 @@ export class TrayMenu {
     g.direction = 'rtl'; const big = d.w * d.h >= 4;
     if (big) { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.27, u * 0.26, 1.7); text(d.title, w / 2, h * 0.58, u * 0.25, w * 0.86); if (d.sub) small(d.sub, w / 2, h * 0.79, u * 0.115, w * 0.86); }
     else if (d.w > d.h) { if (d.icon) strokeIcon(g, d.icon, w * 0.83, h * 0.5, h * 0.4, 1.8); text(d.title, w * 0.40, h * (d.sub ? 0.40 : 0.53), h * 0.36, w * 0.6); if (d.sub) small(d.sub, w * 0.40, h * 0.74, h * 0.2, w * 0.62); }
-    else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * (d.sub ? 0.28 : 0.35), u * (d.sub ? 0.32 : 0.38), 1.9); text(d.title, w / 2, h * (d.sub ? 0.60 : 0.75), u * 0.25, w * 0.84);
+    else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * (d.sub ? 0.28 : 0.35), u * (d.sub ? 0.32 : 0.38), 1.9); /[א-ת]/.test(d.title) && !d.score && !d.theme ? small(d.title, w / 2, h * (d.sub ? 0.60 : 0.76), u * 0.225, w * 0.86) : text(d.title, w / 2, h * (d.sub ? 0.60 : 0.75), u * 0.25, w * 0.84);
       if (d.score) { g.direction = 'ltr'; const px = u * 0.185; g.font = `900 ${px}px ${FACE_FONT}`; const m = g.measureText(d.score).width; text(d.score, w / 2 - px * 0.5, h * 0.84, px, w * 0.7); star(g, w / 2 + m / 2 + px * 0.22, h * 0.825, px * 0.42); g.fill(); }
       else if (d.sub) small(d.sub, w / 2, h * 0.84, u * 0.175, w * 0.82); }
     if (d.badge) { g.beginPath(); g.arc(w * 0.87, h * 0.13, u * 0.05, 0, 7); g.fill(); }
   }
   private tick = (dt: number) => {
-    let live = false; this.t += dt; if (Math.abs(this.to - this.x) > 0.004) { this.put(this.x + (this.to - this.x) * (1 - Math.exp(-dt * (this.to ? 9 : 13)))); live = true; if (this.gone && this.x < -9.5) { this.gone = null; this.dispose(); return false; } } else if (this.x !== this.to) { this.put(this.to); live = true; }
+    let live = false; this.t += dt; if (Math.abs(this.to - this.x) > 0.004) { this.put(this.x + (this.to - this.x) * (1 - Math.exp(-dt * (this.to ? 9 : 13)))); live = true; if (this.gone && this.x < -9.5 && (this.out += dt) > 0.4) { this.gone = null; this.dispose(); return false; } } else if (this.x !== this.to) { this.put(this.to); live = true; }
     const el = document.activeElement; const showFocus = ['key', 'pad'].includes(document.documentElement.dataset.in || '');
     for (const i of this.items) {
       const foc = !i.d.off && ((showFocus && el === i.btn) || (document.documentElement.dataset.in === 'mouse' && i.btn.matches(':hover'))); const ty = this.chosen ? (i.d.id === this.chosen ? 0.1 : -0.09) : i.press ? -0.07 : foc ? 0.07 : 0; const tg = this.chosen ? (i.d.id === this.chosen ? 1.5 : 0) : foc ? 1 : i.press ? 0.7 : i.d.now ? 0.45 : 0;
       if (Math.abs(ty - i.y) > 0.001) { i.y += (ty - i.y) * (1 - Math.exp(-dt * 22)); live = true; } if (Math.abs(tg - i.g) > 0.01) { i.g += (tg - i.g) * (1 - Math.exp(-dt * 16)); live = true; }
       const td = this.chosen && i.d.id !== this.chosen ? 0.3 : i.d.off ? 0.42 : 1; if (Math.abs(td - i.dim) > 0.01) { i.dim += (td - i.dim) * (1 - Math.exp(-dt * 14)); i.mat.u.uDim.value = i.dim; live = true; }
-      i.mesh.position.y = TH / 2 + 0.004 + i.y; const c = new THREE.Color((i.d.theme || this.theme).inlay); (i.mat.u.uGlow.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.55); (i.mat.u.uRim.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.2);
+      i.mesh.position.y = TH / 2 + 0.004 + i.y; const c = new THREE.Color((i.d.theme || this.theme).inlay); (i.mat.u.uGlow.value as THREE.Color).copy(c).multiplyScalar(0.13 + i.g * 0.55); (i.mat.u.uRim.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.2);
     }
     this.place(); if (live) this.stage.invalidate(true); return live;
   };
@@ -91,6 +92,7 @@ export class TrayMenu {
     for (const i of this.items) { const { x, y, w, h } = i.d; const X = x - this.cols / 2 + this.x, Z = y - this.rows / 2; const a = this.stage.toScreen(X, TH, Z), b = this.stage.toScreen(X + w, TH, Z + h); const c = this.stage.toScreen(X, TH, Z + h), e = this.stage.toScreen(X + w, TH, Z); const l = Math.min(a.x, c.x), r = Math.max(b.x, e.x);
       const st = `${l.toFixed(1)}px,${a.y.toFixed(1)}px,${(r - l).toFixed(1)}px,${(b.y - a.y).toFixed(1)}px`; if (i.btn.dataset.p !== st) { i.btn.dataset.p = st; Object.assign(i.btn.style, { left: l + 'px', top: a.y + 'px', width: r - l + 'px', height: b.y - a.y + 'px' }); } }
   }
+  private out = 0;
   private put(x: number) { this.x = x; this.root.position.x = x; this.table.position.x = -x; this.tb.u.uPos.value = this.fl.u.uPos.value = x; }
   /** Puts the buttons where the tiles are, now and not on the next frame. */
   settle() { this.place(); }
@@ -100,6 +102,6 @@ export class TrayMenu {
   enter() { if (this.stage.reduced) return; this.to = 0; this.put(9); this.place(); this.stage.invalidate(true); }
   /** One tile was picked: it rises, the others sink. */
   choose(id: string) { this.chosen = id; this.stage.invalidate(true); }
-  leave() { this.items.forEach((i) => i.btn.remove()); this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.to = -11; this.gone = () => {}; this.stage.invalidate(true); }
+  leave() { this.items.forEach((i) => i.btn.remove()); this.table.position.y -= 0.006; if (this.stage.reduced) { this.dispose(); return; } this.to = -11.5; this.gone = () => {}; this.stage.invalidate(true); }
   dispose() { this.stop(); this.stage.scene.remove(this.root); this.disp.forEach((d) => d.dispose()); this.atlas.dispose(); this.items.forEach((i) => i.btn.remove()); this.stage.baker.trim(); }
 }

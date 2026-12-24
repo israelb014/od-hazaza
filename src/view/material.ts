@@ -28,7 +28,7 @@ export function surfaceMaterial(o: MatOpts): SurfMat {
     uGlow: { value: new THREE.Color(0, 0, 0) }, uRim: { value: new THREE.Color(0, 0, 0) }, uEmber: { value: 0 }, uDim: { value: 1 },
     uClip: { value: new THREE.Vector4(-99, -99, 99, 99) },
     uMir: { value: new THREE.Vector2(1, 0) }, uDark: { value: 1 },
-    uTiles: { value: Array.from({ length: 24 }, () => new THREE.Vector2(99, 99)) }, uIn: { value: new THREE.Vector2(1, 1) }, uPos: { value: 0 },
+    uTiles: { value: Array.from({ length: 24 }, () => new THREE.Vector2(99, 99)) }, uIn: { value: new THREE.Vector2(1, 1) }, uPos: { value: 0 }, uWipe: { value: -99 },
   };
   const defs = [o.inlay ? '#define INLAY' : '', o.pic ? '#define PIC' : '', o.clip ? '#define CLIP' : '', o.twoTone ? '#define TWOTONE' : '', o.floor ? '#define FLOOR' : '', o.table ? '#define TABLE' : ''].join('\n');
   m.customProgramCacheKey = () => 'surf' + defs;
@@ -42,12 +42,15 @@ vAt=at; vSlab=slab; vSide=side; vTx=normalMatrix*vec3(1.,0.,0.); vTz=normalMatri
     s.fragmentShader = `${defs}
 varying vec2 vAt; varying vec2 vSlab; varying float vSide; varying vec3 vTx; varying vec3 vTz; varying vec3 vW; varying float vUp; varying float vLy;
 uniform sampler2D mapA; uniform sampler2D mapB; uniform sampler2D tInlay; uniform sampler2D tPic;
-uniform float uScale,uRough,uBump,uEmber,uDim; uniform vec2 uOff,uInlay,uIn; uniform vec3 uTint,uInlayCol,uGlow,uRim; uniform vec4 uRect,uRect2,uPicRect,uClip; uniform vec2 uTiles[24]; uniform vec2 uMir; uniform float uDark,uPos;
+uniform float uScale,uRough,uBump,uEmber,uDim; uniform vec2 uOff,uInlay,uIn; uniform vec3 uTint,uInlayCol,uGlow,uRim; uniform vec4 uRect,uRect2,uPicRect,uClip; uniform vec2 uTiles[24]; uniform vec2 uMir; uniform float uDark,uPos,uWipe;
 float gDk=0.; float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
 ` + s.fragmentShader
       .replace('#include <map_fragment>', `
+#ifdef TABLE
+ /* a new cloth is drawn over the old one, with a soft edge */ if(uWipe>-90.&&(vW.x-uWipe)/2.6<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard;
+#endif
 #ifdef CLIP
- if(vW.x<uClip.x||vW.z<uClip.y||vW.x>uClip.z||vW.z>uClip.w) discard;
+ if(vW.x-uPos<uClip.x||vW.z<uClip.y||vW.x-uPos>uClip.z||vW.z>uClip.w) discard;
 #endif
  vec2 suv=(vSlab+uOff)*uScale+.5; gA=texture2D(mapA,suv); vec4 gB=texture2D(mapB,suv);
  // the maps repeat as mirrors: slopes turn with them, and on the wide table the fold is hidden under a second, shifted sample

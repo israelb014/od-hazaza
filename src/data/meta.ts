@@ -7,7 +7,7 @@ export const WORLDS = [
   { name: 'מסילות', theme: 'rails', icon: 'path', rule: 'מחברים מסילה מהכדור אל הטבעת' },
   { name: 'מנעולים', theme: 'locks', icon: 'key', rule: 'מפתח שנוגע במנעול פותח אותו' },
   { name: 'דו צדדי', theme: 'marble', icon: 'swap', rule: 'כל הזזה הופכת את האריח' },
-  { name: 'פתיל', theme: 'fuse', icon: 'flame', rule: 'להגיע הביתה לפני שהמונה מתאפס' },
+  { name: 'פתיל', theme: 'fuse', icon: 'flame', rule: 'מביאים את האריח למקומו לפני שהפתיל נגמר' },
   { name: 'שערים', theme: 'gates', icon: 'gate', rule: 'יוצאים מצד אחד ונכנסים מהשני' },
 ];
 export const worldStars = (p: Profile, w: number) => { let s = 0; for (let l = 0; l < 20; l++) s += p.levels[`${w}-${l}`]?.s || 0; return s; };

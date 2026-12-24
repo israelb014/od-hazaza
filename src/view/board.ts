@@ -19,6 +19,8 @@ interface Tile {
   glow: number; glowT: number; shake: number; hop: number; faceUp: boolean;
   home?: THREE.Mesh; bands?: THREE.Group; bandK: number; fuse?: { mesh: THREE.Mesh; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; n: number; out: number };
   rail: number; bounce: number; dir: number;
+  /** What is shown: a lock opens and a fuse goes out when the tile that did it has arrived, not when it set off. */
+  flag: boolean; wait: { by: Tile; d: number } | null;
 }
 export interface BoardEvents {
   /** The player pushed tiles. Return the moves that were accepted. */
@@ -184,7 +186,7 @@ export class BoardView {
     mat.u.uOff.value.set(this.cx(hm), this.cz(hm));
     const geo = tileGeo();
     const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh);
-    const t: Tile = { id, v, cell: c, mesh, mat, x: this.cx(c), z: this.cz(c), vx: 0, vz: 0, y: 0, vy: 0, q: [], seq: 0, held: false, hx: 0, hz: 0, hox: 0, hoz: 0, glow: 0, glowT: 0, shake: 0, hop: 0, faceUp: !(v & FACE), bandK: 1, rail: 0, bounce: 0, dir: 0 };
+    const t: Tile = { id, v, cell: c, mesh, mat, x: this.cx(c), z: this.cz(c), vx: 0, vz: 0, y: 0, vy: 0, q: [], seq: 0, held: false, hx: 0, hz: 0, hox: 0, hoz: 0, glow: 0, glowT: 0, shake: 0, hop: 0, faceUp: !(v & FACE), bandK: 1, rail: 0, bounce: 0, dir: 0, flag: !!(v & FLAG), wait: null };
     if (!t.faceUp) this.swapFaces(t);
     if (this.lv.gates?.length) { t.twinMat = mat; t.twin = new THREE.Mesh(geo, mat); t.twin.visible = false; t.twin.castShadow = t.twin.receiveShadow = true; this.root.add(t.twin); }
     if (p.lock) this.addBands(t);
@@ -248,6 +250,7 @@ export class BoardView {
   tileAt(cell: number) { return this.tiles.find((t) => t.cell === cell); }
   /** Shows moves that were already applied by the game. `after` is the resulting state. */
   play(moves: Move[], after: State, snd = 1) {
+    let by: Tile | undefined;
     for (const m of moves) {
       const t = this.tileAt(m.cell); if (!t) continue;
       const p = this.lv.pieces[t.id];
@@ -256,17 +259,21 @@ export class BoardView {
       const bx = last ? last.x + last.ox : this.cx(m.cell), bz = last ? last.z + last.oz : this.cz(m.cell);
       const x = bx + DX[m.dir] * m.dist, z = bz + DY[m.dir] * m.dist;
       t.q.push({ x, z, ox: this.cx(to) - x, oz: this.cz(to) - z, sx: bx, sz: bz, ice: !!p.ice, flip: !!p.flip, v: 0, snd });
-      t.cell = to; t.seq = ++this.seq; t.dir = m.dir; t.held = false;
+      t.cell = to; t.seq = ++this.seq; t.dir = m.dir; t.held = false; by = t;
       this.activeBlank = m.cell;
       t.hx = t.hz = t.hox = t.hoz = 0;
     }
     this.clearHint();
-    this.commit(after);
+    this.commit(after, by);
   }
+  /** The lesson of the fuse: it burns down to nothing once and winds back, before the first move. */
+  private burnt = 0; private burnT = -1;
+  showFuse() { this.burnT = 0; this.stage.invalidate(); }
   /** Adopt a state: per-tile bytes, fuses, rails. */
-  private commit(s: State) {
+  private commit(s: State, by?: Tile) {
+    this.burnT = -1; this.burnt = 0;
     this.state = s;
-    for (const t of this.tiles) t.v = s.c[t.cell];
+    for (const t of this.tiles) { t.v = s.c[t.cell]; const on = !!(t.v & FLAG); if (!on || !by) { t.flag = on; t.wait = null; } else if (!t.flag && !t.wait) t.wait = { by, d: 0 }; }
     this.refresh(false);
     this.stage.invalidate(true);
   }
@@ -297,7 +304,7 @@ export class BoardView {
       const p = this.lv.pieces[t.id];
       if (first) t.glow = 0;
       if (p.lock && !(t.v & FLAG)) t.bandK = Math.max(t.bandK, 1);
-      if (t.fuse) { const out = !!(t.v & FLAG); this.drawFuse(t, Math.max(0, p.fuse! - s.t), p.fuse!, out); }
+      if (t.fuse) { const out = t.flag; this.drawFuse(t, Math.max(0, p.fuse! - s.t - Math.round(this.burnt)), p.fuse!, out); }
     }
     if (this.lv.tracks) {
       const lit = new Set<number>(); for (const tr of this.lv.tracks) for (const c of this.board.trace(s.c, tr).cells) lit.add(c);
@@ -474,11 +481,15 @@ export class BoardView {
       this.wave = 0; this.waveDone = res;
       if (this.ball && this.lv.tracks) {
         const tr = this.lv.tracks[0], cells = this.board.trace(this.state.c, tr).cells; const P: THREE.Vector3[] = [this.ball.mesh.position.clone()];
-        P.push(new THREE.Vector3(this.cx(tr.from[0]) + DX[tr.from[1]] * 0.5, TH + 0.15, this.cz(tr.from[0]) + DY[tr.from[1]] * 0.5));
-        cells.forEach((c, i) => { P.push(new THREE.Vector3(this.cx(c), TH + 0.15, this.cz(c))); const n = cells[i + 1]; if (n !== undefined) P.push(new THREE.Vector3((this.cx(c) + this.cx(n)) / 2, TH + 0.15, (this.cz(c) + this.cz(n)) / 2)); });
-        P.push(new THREE.Vector3(this.cx(tr.to[0]) + DX[tr.to[1]] * 0.5, TH + 0.15, this.cz(tr.to[0]) + DY[tr.to[1]] * 0.5));
+        // the ball keeps to the rails: straight across, or a quarter circle around the corner, just as they are drawn
+        let side = tr.from[1]; const at = (c: number, dx: number, dz: number) => new THREE.Vector3(this.cx(c) + dx, TH + 0.15, this.cz(c) + dz);
+        cells.forEach((c, i) => {
+          const n = cells[i + 1], out = n === undefined ? tr.to[1] : [0, 1, 2, 3].find((d) => this.board.grid[c * 4 + d] === n) ?? opp(side); const a = [DX[side] / 2, DY[side] / 2], b = [DX[out] / 2, DY[out] / 2], turn = out !== opp(side);
+          for (let k = i ? 1 : 0; k <= 8; k++) { const q = k / 8, u = q * Math.PI / 2, ca = 1 - Math.sin(u), cb = 1 - Math.cos(u); P.push(turn ? at(c, a[0] * ca + b[0] * cb, a[1] * ca + b[1] * cb) : at(c, a[0] * (1 - 2 * q), a[1] * (1 - 2 * q))); }
+          side = opp(out);
+        });
         P.push(new THREE.Vector3(this.cx(tr.to[0]) + DX[tr.to[1]] * 0.75, FRAME_H + 0.2, this.cz(tr.to[0]) + DY[tr.to[1]] * 0.75));
-        this.ball.path = new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.5).getPoints(120); this.ball.t = 0;
+        this.ball.path = new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.5).getSpacedPoints(160); this.ball.t = 0;
       }
       if (!this.stage.reduced) this.burst();
       this.stage.invalidate(true);
@@ -525,17 +536,23 @@ export class BoardView {
       for (let i = 0; i < p.count; i++) { V[i * 3 + 1] -= 4.2 * dt; p.setXYZ(i, p.getX(i) + V[i * 3] * dt, p.getY(i) + V[i * 3 + 1] * dt, p.getZ(i) + V[i * 3 + 2] * dt); }
       p.needsUpdate = true; (this.dust.material as THREE.PointsMaterial).opacity = Math.max(0, this.dustLife); if (this.dustLife <= 0) this.dust.visible = false;
     }
+    if (this.burnT >= 0) {
+      live = true; const a = this.burnT, b = this.burnT += dt, n = Math.max(...this.lv.pieces.map((p) => p.fuse || 0)); this.burnt = b < 0.3 ? 0 : b < 1.5 ? n * (b - 0.3) / 1.2 : b < 2.1 ? n : b < 2.5 ? n * (2.5 - b) / 0.4 : 0;
+      if (a < 1.5 && b >= 1.5) for (const t of this.tiles) if (t.fuse) { t.shake = reduced ? 0 : 1.2; t.glow = 1.6; } if (b >= 2.5) this.burnT = -1; this.refresh(false);
+    }
     if (this.hint) {
       live = true; const H = this.hint; H.t += dt; const per = H.ghost ? 1.5 : 1.1, k = (H.t % per) / per; const e = clamp01((k - 0.18) / 0.5); const s = e * e * (3 - 2 * e);
       H.mesh.position.lerpVectors(H.a, H.b, H.ghost ? s : s * 0.55); (H.mesh.material as THREE.MeshBasicMaterial).opacity = clamp01(k / 0.12) * clamp01((1 - k) / 0.22) * 0.95; const sc = H.ghost ? 1.15 - 0.25 * clamp01(k / 0.15) : 1; H.mesh.scale.set(sc, 1, sc);
     }
-    if (Math.abs(this.slideTo - this.slideX) > 0.004) { this.slideX += (this.slideTo - this.slideX) * (1 - Math.exp(-dt * (this.slideTo ? 9 : 13))); this.put(this.slideX); live = move = true; if (this.slideDone && this.slideX < -9.5) { const f = this.slideDone; this.slideDone = null; f(); return false; } } else if (this.slideX !== this.slideTo) { this.slideX = this.slideTo; this.put(this.slideTo); live = move = true; }
+    if (this.cloth) { live = true; this.cloth += dt; const k = clamp01(this.cloth / 0.42), u = (this.table.material as SurfMat).u.uWipe; u.value = k < 1 ? 9 - 23 * k * (2 - k) : -99; if (k >= 1) this.cloth = 0; }
+    if (Math.abs(this.slideTo - this.slideX) > 0.004) { this.slideX += (this.slideTo - this.slideX) * (1 - Math.exp(-dt * (this.slideTo ? 9 : 13))); this.put(this.slideX); live = move = true; if (this.slideDone && this.slideX < -9.5 && (this.out += dt) > 0.4) { const f = this.slideDone; this.slideDone = null; f(); return false; } } else if (this.slideX !== this.slideTo) { this.slideX = this.slideTo; this.put(this.slideTo); live = move = true; }
     if (this.cursorOn) (this.cursor.material as THREE.MeshBasicMaterial).opacity = 0.9;
     const L = this.lv.pieces; const st = this.state;
     for (const t of this.tiles) {
       const p = L[t.id];
       // height: lifts a little under the finger, dips when it locks home
       const ty = (t.held && this.drag?.tile === t ? 0.035 : 0) + t.hop; t.vy += ((ty - t.y) * 900 - t.vy * 44) * Math.min(dt, 0.02); t.y += t.vy * Math.min(dt, 0.02); if (Math.abs(ty - t.y) > 0.0005 || Math.abs(t.vy) > 0.004) { live = move = true; } else t.y = ty;
+      if (t.wait) { live = true; if (!t.wait.by.q.length || (t.wait.d += dt * 0.12) > 0.06) t.wait.d += dt; if (t.wait.d > 0.06) { t.wait = null; t.flag = true; this.refresh(false); if (p.lock) t.vy += 0.9; this.ev.onLand(p.lock ? 'unlock' : 'quench', 0.6, t.v, t.cell); } }
       if (t.shake > 0) { t.shake = Math.max(0, t.shake - dt * 4.2); live = move = true; }
       const sh = t.shake > 0 ? Math.sin(t.shake * 26) * 0.022 * t.shake : 0;
       t.glow *= Math.exp(-dt * 3.6); if (t.glow < 0.01) t.glow = 0; else live = true;
@@ -556,8 +573,8 @@ export class BoardView {
       const pale = p.ice || (p.flip ? t.faceUp : !p.fuse && !p.lock && ['marble', 'ceramic'].includes(this.theme.tile)); // light on a light tile would wash its number out, so there the edge shines instead
       const g = (t.glow * 0.9 + t.glowT * 0.55) * (p.ice ? 0.03 : pale ? 0.12 : 1); const u = t.mat.u; (u.uGlow.value as THREE.Color).copy(this.homeGlow).multiplyScalar(g);
       (u.uRim.value as THREE.Color).copy(this.homeGlow).multiplyScalar(t.glow * (pale ? 0.10 : 0.20) + (p.key ? 0.05 : 0) + (this.xray && home ? 0.2 : 0)); if (this.xray && home && !t.home) t.home = this.ring(t); if (t.home) t.home.visible = this.xray && !!home;
-      if (p.fuse) { const out = !!(t.v & FLAG); const heat = out ? 0 : 0.35 + 0.65 * clamp01(1 - (p.fuse - st.t) / p.fuse); const cur = u.uEmber.value as number; const next = cur + (heat - cur) * (1 - Math.exp(-dt * 5)); u.uEmber.value = next; if (Math.abs(next - heat) > 0.01) live = true; }
-      if (t.bands) { const open = t.v & FLAG ? 0 : 1; if (Math.abs(t.bandK - open) > 0.003) { t.bandK += (open - t.bandK) * (1 - Math.exp(-dt * 9)); live = move = true; } else t.bandK = open; const k = t.bandK; t.bands.visible = k > 0.02; t.bands.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); t.bands.rotation.y = (1 - k) * 1.6; t.bands.position.y = (1 - k) * 0.12; }
+      if (p.fuse) { const out = t.flag; const heat = out ? 0 : 0.35 + 0.65 * clamp01((st.t + this.burnt) / p.fuse); const cur = u.uEmber.value as number; const next = cur + (heat - cur) * (1 - Math.exp(-dt * 5)); if (Math.abs(next - heat) > 0.01) { u.uEmber.value = next; live = true; } else u.uEmber.value = heat; }
+      if (t.bands) { const open = t.flag ? 0 : 1; if (Math.abs(t.bandK - open) > 0.003) { t.bandK += (open - t.bandK) * (1 - Math.exp(-dt * 9)); live = move = true; } else t.bandK = open; const k = t.bandK; t.bands.visible = k > 0.02; t.bands.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); t.bands.rotation.y = (1 - k) * 1.6; t.bands.position.y = (1 - k) * 0.12; }
     }
     if (move || this.drag) { const tl = this.floorMat.u.uTiles.value as THREE.Vector2[]; this.tiles.forEach((t, i) => tl[i].set(t.x + t.hx, t.z + t.hz)); this.stage.invalidate(true); }
     void now;
@@ -595,12 +612,15 @@ export class BoardView {
     }
   }
   /** Slide the whole tray in from the side, or out and away. */
-  private put(x: number) { this.root.position.x = x; this.floorMat.u.uPos.value = x; (this.table.material as SurfMat).u.uPos.value = x; }
+  private put(x: number) { this.root.position.x = x; if (this.lv.gates?.length) for (const t of this.tiles) { t.mat.u.uPos.value = x; if (t.twinMat) t.twinMat.u.uPos.value = x; } this.floorMat.u.uPos.value = x; (this.table.material as SurfMat).u.uPos.value = x; }
   private trim!: SurfMat;
   /** The metal line in the frame glows like a coal, 0 to 1. */
   ember(k: number) { (this.trim.u.uRim.value as THREE.Color).setRGB(3.4 * k, 0.75 * k, 0.12 * k); this.stage.invalidate(); }
-  enter() { if (this.stage.reduced) return; this.slideX = 9; this.slideTo = 0; this.put(9); this.stage.invalidate(true); }
-  leave() { this.enabled = false; this.drag = null; this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.slideTo = -11; this.slideDone = () => this.dispose(); this.stage.invalidate(true); }
+  /** The new cloth comes in with the new tray. */
+private cloth = 0; get newCloth() { return this.cloth > 0; }
+  private out = 0;
+  enter() { if (this.stage.reduced) return; if (this.stage.newCloth) { this.cloth = 0.001; (this.table.material as SurfMat).u.uWipe.value = 11; } this.slideX = 9; this.slideTo = 0; this.put(9); this.stage.invalidate(true); }
+  leave() { this.enabled = false; this.drag = null; this.table.position.y -= 0.006; if (this.stage.reduced) { this.dispose(); return; } this.slideTo = -11.5; this.slideDone = () => this.dispose(); this.stage.invalidate(true); }
   // ---------- choosing a tile (tools) ----------
   select(cb: ((cell: number) => void) | null) {
     if (!cb) { this.sel = null; this.cursor.position.y = 0.012; this.showCursor(false); return; }
