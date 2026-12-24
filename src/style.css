@@ -247,5 +247,5 @@ body:has(.sheet) .tip{display:none}
 .col:has(.swatches){width:min(1080px,100%)}
 @media (min-width:900px){.swatches{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}}
 @media (min-aspect-ratio:6/5) and (max-height:480px){.veil.clear .panel.menu{grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:min(38vw,340px)}.veil.clear .panel .btn:not(.main){font-size:15px;padding-inline:4px;gap:6px}}
-.swatch small{text-wrap:balance}.col:has(.swatches){max-width:1080px}
+.swatch small{text-wrap:balance}.line .tx>span{display:block}.col:has(.swatches){max-width:1080px}
 @media (max-width:374px){.veil.clear .panel .btn:not(.main){font-size:16px;gap:5px;padding-inline:4px}.swatches{grid-template-columns:1fr 1fr}.tabs .btn{font-size:16px;padding-inline:12px}}
