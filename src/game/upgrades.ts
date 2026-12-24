@@ -2,12 +2,12 @@
 export interface Upgrade { id: string; name: string; text: string; icon: string; kind: 'tool' | 'time' | 'board' | 'score' | 'sense'; max?: number; needs?: string[]; minRound?: number }
 export const UPGRADES: Upgrade[] = [
   // tools: used by hand, once per board
-  { id: 'swap', name: 'החלפה', text: 'פעם בכל לוח שני: מחליפים בין שני אריחים, והאריח האחרון יוצא מהלוח.', icon: 'swap', kind: 'tool' },
+  { id: 'swap', name: 'החלפה', text: 'פעם בכל לוח שני: מחליפים בין שני אריחים, והאריח האחרון יוצא מהלוח.', icon: 'trade', kind: 'tool' },
   { id: 'lift', name: 'צבת', text: 'פעם בכל לוח שני: מוציאים אריח אחד ונשאר עוד רווח.', icon: 'lift', kind: 'tool' },
-  { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 5 שניות.', icon: 'snow', kind: 'tool' },
+  { id: 'freeze', name: 'הקפאה', text: 'פעם בלוח: השעון עומד 5 שניות.', icon: 'hold', kind: 'tool' },
   { id: 'guide', name: 'מצפן', text: 'פעם בלוח: שלושת המהלכים הבאים משחקים את עצמם.', icon: 'compass', kind: 'tool' },
   { id: 'recharge', name: 'טעינה כפולה', text: 'כלי שזמין בלוח עובד בו פעמיים.', icon: 'bolt', kind: 'tool', needs: ['swap', 'lift', 'freeze', 'guide'] },
-  { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'lift', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
+  { id: 'toolbell', name: 'כלי עבודה', text: 'כל שימוש בכלי נותן 3 שניות.', icon: 'bell', kind: 'time', needs: ['swap', 'lift', 'freeze', 'guide'] },
   // time
   { id: 'homesec', name: 'הביתה', text: 'אריח שמגיע לראשונה למקומו נותן 0.7 שנייה.', icon: 'home', kind: 'time', max: 3 },
   { id: 'rowsec', name: 'שורה שלמה', text: 'השלמת שורה בפעם הראשונה בלוח נותנת 2 שניות.', icon: 'row', kind: 'time', max: 2 },

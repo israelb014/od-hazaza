@@ -117,7 +117,9 @@ export class Stage {
   private was: Theme | null = null; private mix = 1; private swapped = false;
   /** True once, right after the material changed: the next tray brings its own cloth. */
   get newCloth() { const s = this.swapped; this.swapped = false; return s; }
-  mood(heat: number, dark: number) {
+  private hd = [0, 0];
+  mood(heat = this.hd[0], dark = this.hd[1]) {
+    this.hd = [heat, dark];
     const n = this.base; if (!n) return; const o = this.was, k = this.mix; const L = (a: number, b: number) => (o ? a + (b - a) * k : b); const t = { keyPow: L(o?.keyPow ?? 0, n.keyPow), envPow: L(o?.envPow ?? 0, n.envPow) };
     this.fill.color.set(n.sky); this.key.color.set(n.key); if (o && k < 1) { this.fill.color.lerp(new THREE.Color(o.sky), 1 - k); this.key.color.lerp(new THREE.Color(o.key), 1 - k); } this.key.color.lerp(new THREE.Color(0xff5a24), heat * 0.62); this.key.intensity = t.keyPow * (1 - heat * 0.12) * (1 - dark * 0.86); this.fill.intensity = FILL * (1 - dark * 0.9); this.scene.environmentIntensity = t.envPow * (1 - heat * 0.35) * (1 - dark * 0.8); this.invalidate();
   }
@@ -126,7 +128,7 @@ export class Stage {
     if (!e) { e = this.makeEnv(t); this.envs.set(t.id, e); }
     this.scene.environment = e; this.scene.environmentIntensity = t.envPow;
     this.scene.background = new THREE.Color(t.bg);
-    if (this.base && this.base.id !== t.id) { this.swapped = true; if (!this.reduced) { this.was = this.base; this.mix = 0; const stop = this.add((dt) => { this.mix = Math.min(1, this.mix + dt / 0.4); if (this.mix >= 1) { this.was = null; stop(); } this.mood(0, 0); return this.mix < 1; }); } }
+    if (this.base && this.base.id !== t.id) { this.swapped = true; if (!this.reduced) { this.was = this.base; this.mix = 0; const stop = this.add((dt) => { this.mix = Math.min(1, this.mix + dt / 0.4); if (this.mix >= 1) { this.was = null; stop(); } this.mood(); return this.mix < 1; }); } }
     this.base = t; this.mood(0, 0);
     this.invalidate(true);
   }

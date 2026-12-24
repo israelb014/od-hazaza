@@ -24,7 +24,7 @@ export class TrayMenu {
   readonly root = new THREE.Group(); private tb!: SurfMat; private fl!: SurfMat; private table!: THREE.Mesh; private x = 0; private to = 0; private gone: (() => void) | null = null; private chosen = '';
   private items: It[] = []; private disp: { dispose(): void }[] = []; private atlas: Atlas; private stop: () => void; private t = 0;
   constructor(readonly stage: Stage, readonly theme: Theme, readonly cols: number, readonly rows: number, list: TrayItem[], readonly host: HTMLElement, onPick: (id: string) => void, opt: { ghosts?: boolean } = {}) {
-    stage.scene.add(this.root); stage.setTheme(theme); const B = stage.baker, sz = stage.texSize; const maps = (k: Theme['tile'], s: number) => B.get(k, s, sz);
+    stage.scene.add(this.root); stage.setTheme(theme); void stage.newCloth; const B = stage.baker, sz = stage.texSize; const maps = (k: Theme['tile'], s: number) => B.get(k, s, sz);
     this.atlas = new Atlas(2048);
     const add = (g: THREE.BufferGeometry, m: THREE.Material, y = 0, cast = true) => { const x = new THREE.Mesh(g, m); x.position.y = y; x.castShadow = cast; x.receiveShadow = true; this.root.add(x); this.disp.push(g, m); return x; };
     const W = cols + 0.06, D = rows + 0.06;

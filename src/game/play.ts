@@ -52,15 +52,15 @@ export class Play {
     this.hooks.changed();
   }
   /** The real tiles glide to where they belong, and back. The game itself does not change. */
-  peeking = 0; private quiet = 0;
+  peeking = 0; private quiet = 0; private held: BoardView['hintOf'] = null; private blank = -1;
   peek(ms: number, snap = false, over = false) {
-    if (this.done || this.busy || this.paused || this.peeking) return; const { lv, state } = this.sess, n = this.sess.board.n, c = new Uint8Array(n).fill(EMPTY), rest: number[] = []; for (let i = 0; i < n; i++) if (state.c[i] === WALL) c[i] = WALL;
+    if (this.done || this.busy || this.paused || this.peeking) return; this.held = this.view.hintOf; this.blank = this.view.activeBlank; const { lv, state } = this.sess, n = this.sess.board.n, c = new Uint8Array(n).fill(EMPTY), rest: number[] = []; for (let i = 0; i < n; i++) if (state.c[i] === WALL) c[i] = WALL;
     for (const v of state.c) if (v < WALL) { const id = v & ID, h = lv.pieces[id].home, face = h ? h.findIndex((x) => x >= 0 && c[x] === EMPTY) : -1; if (h && face >= 0) c[h[face]] = id | (face ? FACE : 0) | (v & FLAG); else rest.push(v); }
     if (rest.length && lv.sol) { const z = new Session(lv); z.push(Board.unpackMoves(lv.sol)); if (z.solved) c.set(z.state.c); else rest.forEach((v) => (c[c.indexOf(EMPTY)] = v)); } else for (const v of rest) c[c.indexOf(EMPTY)] = v;
     if (over) for (let i = 0; i < n; i++) if (c[i] < WALL && (lv.pieces[c[i] & ID].fuse || lv.pieces[c[i] & ID].lock)) c[i] |= FLAG;
     this.view.cancelDrag(); this.view.clearHint(); this.view.enabled = false; this.quiet = Infinity; this.view.setState({ c, t: state.t, dead: false }, snap); this.peeking = window.setTimeout(() => this.unpeek(), ms); this.hooks.changed();
   }
-  unpeek(back = true) { if (!this.peeking) return; clearTimeout(this.peeking); this.peeking = 0; this.quiet = performance.now() + 700; if (this.done) return; this.view.enabled = !this.sess.state.dead; if (back) this.view.setState(this.sess.state); this.hooks.changed(); }
+  unpeek(back = true) { if (!this.peeking) return; clearTimeout(this.peeking); this.peeking = 0; this.quiet = 0; if (this.done) return; this.view.activeBlank = this.blank; this.view.enabled = !this.sess.state.dead; if (back) { this.view.setState(this.sess.state); if (this.held) this.view.showHint(this.held.m, this.held.ghost); } this.hooks.changed(); }
   private finish() { this.done = true; this.view.enabled = false; P.st.solved++; this.hooks.solved(); }
   undo(): boolean { this.unpeek(); if (this.done || this.busy || !this.sess.undo()) { audio.blocked(); return false; } this.free = this.free.filter((i) => i < this.sess.steps); P.st.undos++; this.view.enabled = true; this.view.setState(this.sess.state); audio.hit(0.18); buzz('tick'); this.hooks.changed(); return true; }
   /** Mid-board the clock and used hints stay. After a solved board it is a new try from zero. */

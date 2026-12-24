@@ -9,7 +9,7 @@ picture{grid-area:1/1}
 .intro{padding:0 24px 12px;max-width:640px}
 h1,h2,b,dt,.play{font-family:var(--serif);font-weight:900;line-height:1}
 h1{font-size:clamp(72px,20vw,150px);margin:0 0 18px;letter-spacing:-.02em}
-.intro p{font-size:22px;margin:0 0 24px}
+.intro p{text-wrap:pretty;font-size:22px;margin:0 0 24px}
 .play{display:inline-block;padding:24px 34px;font-size:30px;color:#21140a;text-decoration:none;border-radius:16px;background:linear-gradient(172deg,#f7dcab,#e9b765 40%,#a9782f);box-shadow:inset 0 1px 0 #fffc,inset 0 -3px 5px #3c190066,0 10px 26px #000a;transition:transform .1s}
 .play:active{transform:scale(.97)}
 .intro .free{font-size:18px;color:var(--dim);margin-top:20px}
@@ -32,11 +32,12 @@ dl{margin:0;display:grid;gap:22px}
 dt{font-size:26px;color:var(--brass);margin-bottom:6px}dd{margin:0}
 kbd{font:600 16px/1 "IBM Plex Sans Hebrew";padding:3px 9px;border-radius:6px;background:#ffffff1c}
 footer{padding:26px 24px 44px;display:flex;gap:26px;justify-content:center;color:var(--dim)}
+@media (min-width:1000px) and (min-aspect-ratio:5/4){
+  .hero{height:min(88vh,48vw);object-fit:cover;object-position:0 50%;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  .intro{grid-area:1/1;align-self:center;padding:0 6vw 0 0;max-width:min(35vw,620px);z-index:1;text-shadow:0 2px 14px #000}
+  .play{text-shadow:none;font-size:min(30px,2.3vw);white-space:nowrap}h1{font-size:min(8.4vw,150px);white-space:nowrap}
+}
 @media (min-width:860px){
-  header{max-height:88vh;overflow:hidden}
-  .hero{height:88vh;object-fit:cover;object-position:0 50%;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
-  .intro{grid-area:1/1;align-self:center;padding:0 6vw 0 0;max-width:min(39vw,620px);z-index:1;text-shadow:0 2px 14px #000}
-  .play{text-shadow:none}h1{font-size:min(10vw,150px)}
   .files{grid-template-columns:1fr 1fr}
   .shots{justify-content:space-between}
   .worlds{grid-template-columns:repeat(4,1fr);gap:34px 20px}
