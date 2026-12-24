@@ -293,6 +293,7 @@ export class BoardView {
   }
   /** Jump to any state (undo, restart, resume). Tiles travel there directly. */
   setState(s: State, snap = false) {
+    this.turnT = -1;
     const free = new Map<string, Tile[]>();
     const by = new Map(this.tiles.map((t) => [t.id, t]));
     this.drag = null; this.clearLast(); for (const b of this.balls) { b.mesh.position.copy(b.home); b.t = -1; }
@@ -632,7 +633,7 @@ export class BoardView {
     }
   }
   /** Slide the whole tray in from the side, or out and away. */
-  private put(s: number) { const [x, z] = slideAt(s); this.root.position.x = x; this.root.position.z = z; if (this.lv.gates?.length) for (const t of this.tiles) { t.mat.u.uPos.value.set(x, z); t.twinMat?.u.uPos.value.set(x, z); } this.floorMat.u.uPos.value.set(x, z); (this.table.material as SurfMat).u.uPos.value.set(x, z); }
+  private put(s: number) { const [x, z] = slideAt(s); this.root.position.x = x; this.root.position.z = z; if (this.lv.gates?.length) for (const t of this.tiles) { t.mat.u.uPos.value.set(x, z); t.twinMat?.u.uPos.value.set(x, z); } for (const b of this.lastBits) b.mat.u.uPos.value.set(x, z); this.floorMat.u.uPos.value.set(x, z); (this.table.material as SurfMat).u.uPos.value.set(x, z); }
   private trim!: SurfMat;
   /** The metal line in the frame glows like a coal, 0 to 1. */
   ember(k: number) { (this.trim.u.uRim.value as THREE.Color).setRGB(3.4 * k, 0.75 * k, 0.12 * k); this.stage.invalidate(); }
