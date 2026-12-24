@@ -28,7 +28,7 @@ export function surfaceMaterial(o: MatOpts): SurfMat {
     uGlow: { value: new THREE.Color(0, 0, 0) }, uRim: { value: new THREE.Color(0, 0, 0) }, uEmber: { value: 0 }, uDim: { value: 1 },
     uClip: { value: new THREE.Vector4(-99, -99, 99, 99) },
     uMir: { value: new THREE.Vector2(1, 0) }, uDark: { value: 1 },
-    uTiles: { value: Array.from({ length: 24 }, () => new THREE.Vector2(99, 99)) }, uIn: { value: new THREE.Vector2(1, 1) },
+    uTiles: { value: Array.from({ length: 24 }, () => new THREE.Vector2(99, 99)) }, uIn: { value: new THREE.Vector2(1, 1) }, uPos: { value: 0 },
   };
   const defs = [o.inlay ? '#define INLAY' : '', o.pic ? '#define PIC' : '', o.clip ? '#define CLIP' : '', o.twoTone ? '#define TWOTONE' : '', o.floor ? '#define FLOOR' : '', o.table ? '#define TABLE' : ''].join('\n');
   m.customProgramCacheKey = () => 'surf' + defs;
@@ -42,7 +42,7 @@ vAt=at; vSlab=slab; vSide=side; vTx=normalMatrix*vec3(1.,0.,0.); vTz=normalMatri
     s.fragmentShader = `${defs}
 varying vec2 vAt; varying vec2 vSlab; varying float vSide; varying vec3 vTx; varying vec3 vTz; varying vec3 vW; varying float vUp; varying float vLy;
 uniform sampler2D mapA; uniform sampler2D mapB; uniform sampler2D tInlay; uniform sampler2D tPic;
-uniform float uScale,uRough,uBump,uEmber,uDim; uniform vec2 uOff,uInlay,uIn; uniform vec3 uTint,uInlayCol,uGlow,uRim; uniform vec4 uRect,uRect2,uPicRect,uClip; uniform vec2 uTiles[24]; uniform vec2 uMir; uniform float uDark;
+uniform float uScale,uRough,uBump,uEmber,uDim; uniform vec2 uOff,uInlay,uIn; uniform vec3 uTint,uInlayCol,uGlow,uRim; uniform vec4 uRect,uRect2,uPicRect,uClip; uniform vec2 uTiles[24]; uniform vec2 uMir; uniform float uDark,uPos;
 float gDk=0.; float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; vec4 gA;
 ` + s.fragmentShader
       .replace('#include <map_fragment>', `
@@ -75,11 +75,11 @@ float gDk=0.; float gInl; float gPaint; float gLight; vec2 gSlope; float gAO; ve
  alb=mix(alb,alb*.10,gPaint*.85);
  alb=mix(alb,uInlayCol*(.9+.2*gA.g)*(1.+1.1*gDk),gInl);
 #ifdef FLOOR
- { float ao=1.; for(int i=0;i<24;i++){ vec2 d=abs(vW.xz-uTiles[i])-.40; float q=length(max(d,0.))+min(max(d.x,d.y),0.)-.08; ao*=1.-.60*exp(-max(q,0.)*7.); }
-   vec2 wd=uIn-abs(vW.xz); float wl=min(wd.x,wd.y); ao*=1.-.55*exp(-max(wl,0.)*6.); gAO*=ao; alb*=mix(.35,1.,ao); }
+ { vec2 wp=vW.xz-vec2(uPos,0.); float ao=1.; for(int i=0;i<24;i++){ vec2 d=abs(wp-uTiles[i])-.40; float q=length(max(d,0.))+min(max(d.x,d.y),0.)-.08; ao*=1.-.60*exp(-max(q,0.)*7.); }
+   vec2 wd=uIn-abs(wp); float wl=min(wd.x,wd.y); ao*=1.-.55*exp(-max(wl,0.)*6.); gAO*=ao; alb*=mix(.35,1.,ao); }
 #endif
 #ifdef TABLE
- { float r=length((vW.xz-vec2(-.6,-.8))/(uIn+2.6)); float fall=exp(-r*r*.95); alb*=mix(.10,1.25,fall); gSlope*=.5+.5*fall; gAO*=mix(.25,1.,fall); vec2 fd=abs(vW.xz)-uIn+.25; float od=length(max(fd,0.))+min(max(fd.x,fd.y),0.)-.25; gAO*=1.-.75*exp(-max(od,0.)*2.6); alb*=mix(.45,1.,1.-exp(-max(od,0.)*3.2)); }
+ { float r=length((vW.xz-vec2(-.6,-.8))/(uIn+2.6)); float fall=exp(-r*r*.95); alb*=mix(.10,1.25,fall); gSlope*=.5+.5*fall; gAO*=mix(.25,1.,fall); vec2 fd=abs(vW.xz-vec2(uPos,0.))-uIn+.25; /* the shadow of the tray goes where the tray goes */ float od=length(max(fd,0.))+min(max(fd.x,fd.y),0.)-.25; gAO*=1.-.75*exp(-max(od,0.)*2.6); alb*=mix(.45,1.,1.-exp(-max(od,0.)*3.2)); }
 #endif
  diffuseColor.rgb=alb*uDim;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gA.a*uRough,.05,1.),uInlay.x,gInl);')

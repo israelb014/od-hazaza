@@ -529,7 +529,7 @@ export class BoardView {
       live = true; const H = this.hint; H.t += dt; const per = H.ghost ? 1.5 : 1.1, k = (H.t % per) / per; const e = clamp01((k - 0.18) / 0.5); const s = e * e * (3 - 2 * e);
       H.mesh.position.lerpVectors(H.a, H.b, H.ghost ? s : s * 0.55); (H.mesh.material as THREE.MeshBasicMaterial).opacity = clamp01(k / 0.12) * clamp01((1 - k) / 0.22) * 0.95; const sc = H.ghost ? 1.15 - 0.25 * clamp01(k / 0.15) : 1; H.mesh.scale.set(sc, 1, sc);
     }
-    if (Math.abs(this.slideTo - this.slideX) > 0.004) { this.slideX += (this.slideTo - this.slideX) * (1 - Math.exp(-dt * (this.slideTo ? 9 : 13))); this.root.position.x = this.slideX; live = move = true; if (this.slideDone && this.slideX < -9.5) { const f = this.slideDone; this.slideDone = null; f(); return false; } } else if (this.slideX !== this.slideTo) { this.slideX = this.slideTo; this.root.position.x = this.slideTo; live = move = true; }
+    if (Math.abs(this.slideTo - this.slideX) > 0.004) { this.slideX += (this.slideTo - this.slideX) * (1 - Math.exp(-dt * (this.slideTo ? 9 : 13))); this.put(this.slideX); live = move = true; if (this.slideDone && this.slideX < -9.5) { const f = this.slideDone; this.slideDone = null; f(); return false; } } else if (this.slideX !== this.slideTo) { this.slideX = this.slideTo; this.put(this.slideTo); live = move = true; }
     if (this.cursorOn) (this.cursor.material as THREE.MeshBasicMaterial).opacity = 0.9;
     const L = this.lv.pieces; const st = this.state;
     for (const t of this.tiles) {
@@ -595,7 +595,8 @@ export class BoardView {
     }
   }
   /** Slide the whole tray in from the side, or out and away. */
-  enter() { if (this.stage.reduced) return; this.slideX = 9; this.slideTo = 0; this.root.position.x = 9; this.stage.invalidate(true); }
+  private put(x: number) { this.root.position.x = x; this.floorMat.u.uPos.value = x; (this.table.material as SurfMat).u.uPos.value = x; }
+  enter() { if (this.stage.reduced) return; this.slideX = 9; this.slideTo = 0; this.put(9); this.stage.invalidate(true); }
   leave() { this.enabled = false; this.drag = null; this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.slideTo = -11; this.slideDone = () => this.dispose(); this.stage.invalidate(true); }
   // ---------- choosing a tile (tools) ----------
   select(cb: ((cell: number) => void) | null) {

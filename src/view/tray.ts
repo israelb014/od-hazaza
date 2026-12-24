@@ -8,8 +8,8 @@ import { slabGeometry, frameGeometry } from './geo';
 import { planar, TH, FRAME, FRAME_H } from './board';
 import { iconInner } from '../ui/icons';
 
-export interface TrayItem { x: number; y: number; w: number; h: number; id: string; title: string; sub?: string; icon?: string; num?: string; stars?: number; theme?: Theme; off?: boolean; first?: boolean; aria?: string; badge?: boolean; score?: string; now?: boolean }
-interface It { d: TrayItem; mesh: THREE.Mesh; mat: SurfMat; btn: HTMLButtonElement; y: number; g: number; press: number }
+export interface TrayItem { x: number; y: number; w: number; h: number; id: string; title: string; sub?: string; icon?: string; num?: string; stars?: number; theme?: Theme; off?: boolean; first?: boolean; aria?: string; badge?: boolean; score?: string; now?: boolean; /** a card: title above, this text in plain type under it */ note?: string }
+interface It { dim: number; d: TrayItem; mesh: THREE.Mesh; mat: SurfMat; btn: HTMLButtonElement; y: number; g: number; press: number }
 
 /** Draws one of our 24×24 stroke icons into a canvas. */
 export function strokeIcon(g: CanvasRenderingContext2D, name: string, cx: number, cy: number, size: number, lw = 1.9) {
@@ -20,15 +20,15 @@ export function strokeIcon(g: CanvasRenderingContext2D, name: string, cx: number
 function star(g: CanvasRenderingContext2D, x: number, y: number, r: number) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.44 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
 
 export class TrayMenu {
-  readonly root = new THREE.Group();
+  readonly root = new THREE.Group(); private tb!: SurfMat; private fl!: SurfMat; private table!: THREE.Mesh; private x = 0; private to = 0; private gone: (() => void) | null = null; private chosen = '';
   private items: It[] = []; private disp: { dispose(): void }[] = []; private atlas: Atlas; private stop: () => void; private t = 0;
   constructor(readonly stage: Stage, readonly theme: Theme, readonly cols: number, readonly rows: number, list: TrayItem[], readonly host: HTMLElement, onPick: (id: string) => void, opt: { ghosts?: boolean } = {}) {
     stage.scene.add(this.root); stage.setTheme(theme); const B = stage.baker, sz = stage.texSize; const maps = (k: Theme['tile'], s: number) => B.get(k, s, sz);
     this.atlas = new Atlas(2048);
     const add = (g: THREE.BufferGeometry, m: THREE.Material, y = 0, cast = true) => { const x = new THREE.Mesh(g, m); x.position.y = y; x.castShadow = cast; x.receiveShadow = true; this.root.add(x); this.disp.push(g, m); return x; };
     const W = cols + 0.06, D = rows + 0.06;
-    const tb = surfaceMaterial({ maps: maps(theme.table, 7), scale: 7, tint: theme.tableTint, env: 0.5, table: true }); tb.u.uIn.value.set(W / 2 + FRAME, D / 2 + FRAME); const tg = new THREE.PlaneGeometry(60, 60); tg.rotateX(-Math.PI / 2); planar(tg); add(tg, tb, -0.16, false);
-    const fl = surfaceMaterial({ maps: maps(theme.floor, 4), scale: 4, tint: theme.floorTint, floor: true, env: 0.5, inlay: this.floorTex(list, opt.ghosts), inlayColor: new THREE.Color(theme.inlay).multiplyScalar(0.2), inlayMetal: 0.2, inlayRough: 0.6 }); fl.u.uRect.value.set(0, 0, 1, 1); fl.u.uIn.value.set(W / 2, D / 2);
+    const tb = this.tb = surfaceMaterial({ maps: maps(theme.table, 7), scale: 7, tint: theme.tableTint, env: 0.5, table: true }); tb.u.uIn.value.set(W / 2 + FRAME, D / 2 + FRAME); const tg = new THREE.PlaneGeometry(60, 60); tg.rotateX(-Math.PI / 2); planar(tg); this.table = add(tg, tb, -0.16, false);
+    const fl = this.fl = surfaceMaterial({ maps: maps(theme.floor, 4), scale: 4, tint: theme.floorTint, floor: true, env: 0.5, inlay: this.floorTex(list, opt.ghosts), inlayColor: new THREE.Color(theme.inlay).multiplyScalar(0.2), inlayMetal: 0.2, inlayRough: 0.6 }); fl.u.uRect.value.set(0, 0, 1, 1); fl.u.uIn.value.set(W / 2, D / 2);
     const fg = new THREE.PlaneGeometry(cols + 0.1, rows + 0.1); fg.rotateX(-Math.PI / 2); planar(fg); add(fg, fl, 0, false);
     const fm = surfaceMaterial({ maps: maps(theme.frame, 5), scale: 5, tint: theme.frameTint, metal: theme.frameMetal, clearcoat: theme.frameCoat }); fm.u.uOff.value.set(0.7, 1.3); add(frameGeometry(W, D, FRAME, FRAME_H + 0.16, 0.13, 0.3, 0.07), fm, -0.16);
     const lm = surfaceMaterial({ maps: maps('brass', 5), scale: 5, metal: 1, tint: new THREE.Color(theme.trim).lerp(new THREE.Color(0xffffff), 0.45), rough: 0.9 }); add(frameGeometry(W + 0.27, D + 0.27, 0.035, 0.03, 0.2, 0.235, 0.008), lm, FRAME_H - 0.022, false);
@@ -42,7 +42,8 @@ export class TrayMenu {
       mat.u.uRect.value.copy(this.atlas.add(px * d.w, px * d.h, (c, w, h) => this.face(c, w, h, d), Math.max(1.2, px / 170)));
       if (d.off) mat.u.uDim.value = 0.42;
       const btn = document.createElement('button'); btn.className = 'f tilebtn'; btn.dataset.tile = d.id; btn.setAttribute('aria-label', d.aria || [d.title, d.sub].filter(Boolean).join('. ')); if (d.off) btn.setAttribute('disabled', ''); if (d.first) btn.dataset.first = '1';
-      const it: It = { d, mesh: m, mat, btn, y: 0, g: 0, press: 0 };
+      if (d.note) btn.innerHTML = `<span class="note card">${d.note}</span>`;
+      const it: It = { dim: d.off ? 0.42 : 1, d, mesh: m, mat, btn, y: 0, g: 0, press: 0 };
       btn.addEventListener('pointerdown', () => { it.press = 1; stage.invalidate(); }); for (const e of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(e, () => { it.press = 0; stage.invalidate(); });
       btn.addEventListener('focus', () => stage.invalidate()); btn.addEventListener('blur', () => stage.invalidate()); btn.addEventListener('pointerenter', () => stage.invalidate());
       btn.addEventListener('click', () => onPick(d.id)); host.append(btn); this.items.push(it);
@@ -61,6 +62,7 @@ export class TrayMenu {
     const text = (t: string, x: number, y: number, px: number, max: number, wt = 900) => { g.font = `${wt} ${px}px ${FACE_FONT}`; const m = g.measureText(t).width; if (m > max) { px = (px * max) / m; g.font = `${wt} ${px}px ${FACE_FONT}`; } g.fillText(t, x, y); if (d.num === undefined) { g.lineJoin = 'round'; g.lineWidth = px * 0.035; g.strokeText(t, x, y); } }; // engraving eats the hair strokes of small letters
     const small = (t: string, x: number, y: number, px: number, max: number) => { const F = '"IBM Plex Sans Hebrew", "Segoe UI", sans-serif'; g.font = `700 ${px}px ${F}`; const m = g.measureText(t).width; if (m > max) g.font = `700 ${(px * max) / m}px ${F}`; g.fillText(t, x, y); }; // small lines: plain strokes stay open when engraved
     const u = Math.min(w, h);
+    if (d.note) { g.direction = 'rtl'; if (w > h * 1.6) { if (d.icon) strokeIcon(g, d.icon, w * 0.875, h * 0.5, h * 0.42, 1.7); g.textAlign = 'right'; text(d.title, w * 0.755, h * 0.24, h * 0.26, w * 0.7); } else { if (d.icon) strokeIcon(g, d.icon, w / 2, h * 0.2, h * 0.24, 1.7); text(d.title, w / 2, h * 0.45, h * 0.15, w * 0.88); } return; }
     if (d.num !== undefined) {
       g.direction = 'ltr'; text(d.num, w / 2, h * (d.stars === undefined ? 0.53 : 0.43), u * 0.52, w * 0.8);
       if (d.stars !== undefined) for (let i = 0; i < 3; i++) { const on = i < d.stars; star(g, w / 2 + (i - 1) * u * 0.23, h * 0.81, u * (on ? 0.095 : 0.08)); if (on) g.fill(); else { g.lineWidth = u * 0.018; g.lineJoin = 'round'; g.stroke(); } }
@@ -75,18 +77,27 @@ export class TrayMenu {
     if (d.badge) { g.beginPath(); g.arc(w * 0.87, h * 0.13, u * 0.05, 0, 7); g.fill(); }
   }
   private tick = (dt: number) => {
-    let live = false; this.t += dt;
+    let live = false; this.t += dt; if (Math.abs(this.to - this.x) > 0.004) { this.put(this.x + (this.to - this.x) * (1 - Math.exp(-dt * (this.to ? 9 : 13)))); live = true; if (this.gone && this.x < -9.5) { this.gone = null; this.dispose(); return false; } } else if (this.x !== this.to) { this.put(this.to); live = true; }
     const el = document.activeElement; const showFocus = ['key', 'pad'].includes(document.documentElement.dataset.in || '');
     for (const i of this.items) {
-      const foc = !i.d.off && ((showFocus && el === i.btn) || (document.documentElement.dataset.in === 'mouse' && i.btn.matches(':hover'))); const ty = i.press ? -0.07 : foc ? 0.07 : 0; const tg = foc ? 1 : i.press ? 0.7 : i.d.now ? 0.45 : 0;
+      const foc = !i.d.off && ((showFocus && el === i.btn) || (document.documentElement.dataset.in === 'mouse' && i.btn.matches(':hover'))); const ty = this.chosen ? (i.d.id === this.chosen ? 0.1 : -0.09) : i.press ? -0.07 : foc ? 0.07 : 0; const tg = this.chosen ? (i.d.id === this.chosen ? 1.5 : 0) : foc ? 1 : i.press ? 0.7 : i.d.now ? 0.45 : 0;
       if (Math.abs(ty - i.y) > 0.001) { i.y += (ty - i.y) * (1 - Math.exp(-dt * 22)); live = true; } if (Math.abs(tg - i.g) > 0.01) { i.g += (tg - i.g) * (1 - Math.exp(-dt * 16)); live = true; }
+      const td = this.chosen && i.d.id !== this.chosen ? 0.3 : i.d.off ? 0.42 : 1; if (Math.abs(td - i.dim) > 0.01) { i.dim += (td - i.dim) * (1 - Math.exp(-dt * 14)); i.mat.u.uDim.value = i.dim; live = true; }
       i.mesh.position.y = TH / 2 + 0.004 + i.y; const c = new THREE.Color((i.d.theme || this.theme).inlay); (i.mat.u.uGlow.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.55); (i.mat.u.uRim.value as THREE.Color).copy(c).multiplyScalar(i.g * 0.2);
     }
     this.place(); if (live) this.stage.invalidate(true); return live;
   };
   private place() {
-    for (const i of this.items) { const { x, y, w, h } = i.d; const X = x - this.cols / 2, Z = y - this.rows / 2; const a = this.stage.toScreen(X, TH, Z), b = this.stage.toScreen(X + w, TH, Z + h); const c = this.stage.toScreen(X, TH, Z + h), e = this.stage.toScreen(X + w, TH, Z); const l = Math.min(a.x, c.x), r = Math.max(b.x, e.x);
+    for (const i of this.items) { const { x, y, w, h } = i.d; const X = x - this.cols / 2 + this.x, Z = y - this.rows / 2; const a = this.stage.toScreen(X, TH, Z), b = this.stage.toScreen(X + w, TH, Z + h); const c = this.stage.toScreen(X, TH, Z + h), e = this.stage.toScreen(X + w, TH, Z); const l = Math.min(a.x, c.x), r = Math.max(b.x, e.x);
       const st = `${l.toFixed(1)}px,${a.y.toFixed(1)}px,${(r - l).toFixed(1)}px,${(b.y - a.y).toFixed(1)}px`; if (i.btn.dataset.p !== st) { i.btn.dataset.p = st; Object.assign(i.btn.style, { left: l + 'px', top: a.y + 'px', width: r - l + 'px', height: b.y - a.y + 'px' }); } }
   }
+  private put(x: number) { this.x = x; this.root.position.x = x; this.table.position.x = -x; this.tb.u.uPos.value = this.fl.u.uPos.value = x; }
+  /** Puts the buttons where the tiles are, now and not on the next frame. */
+  settle() { this.place(); }
+  /** Slides in from the side, as boards do. */
+  enter() { if (this.stage.reduced) return; this.to = 0; this.put(9); this.place(); this.stage.invalidate(true); }
+  /** One tile was picked: it rises, the others sink. */
+  choose(id: string) { this.chosen = id; this.stage.invalidate(true); }
+  leave() { this.items.forEach((i) => i.btn.remove()); this.table.visible = false; if (this.stage.reduced) { this.dispose(); return; } this.to = -11; this.gone = () => {}; this.stage.invalidate(true); }
   dispose() { this.stop(); this.stage.scene.remove(this.root); this.disp.forEach((d) => d.dispose()); this.atlas.dispose(); this.items.forEach((i) => i.btn.remove()); this.stage.baker.trim(); }
 }
